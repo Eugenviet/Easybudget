@@ -1,0 +1,141 @@
+export type Language = 'ru' | 'vi' | 'en';
+
+export type Currency = 'VND' | 'RUB' | 'USD' | 'EUR';
+
+export type TransactionType = 'expense' | 'income';
+
+export type PaymentMethodType = 'bank' | 'card' | 'cash' | 'ewallet' | 'other';
+
+export type AppSection =
+  | 'dashboard'
+  | 'add'
+  | 'history'
+  | 'categories'
+  | 'paymentMethods'
+  | 'settings';
+
+export type PeriodPreset =
+  | 'today'
+  | 'yesterday'
+  | 'last7days'
+  | 'thisWeek'
+  | 'thisMonth'
+  | 'prevMonth'
+  | 'custom';
+
+export interface User {
+  id: string;
+  email: string;
+  displayName: string;
+  createdAt: string;
+}
+
+export interface Household {
+  id: string;
+  name: string;
+  ownerUserId: string;
+  createdAt: string;
+}
+
+export interface FamilyMember {
+  id: string;
+  householdId: string;
+  name: string;
+  role: 'owner' | 'member';
+  isDefault?: boolean;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export type CategoryIconKey =
+  | 'shopping-basket'
+  | 'utensils'
+  | 'sparkles'
+  | 'home'
+  | 'zap'
+  | 'bike'
+  | 'graduation-cap'
+  | 'shirt'
+  | 'heart-pulse'
+  | 'film'
+  | 'plane'
+  | 'folder'
+  | 'coffee'
+  | 'smartphone'
+  | 'gift'
+  | 'wrench';
+
+export interface Category {
+  id: string;
+  householdId: string;
+  nameRu: string;
+  nameVi: string;
+  nameEn: string;
+  color: string;
+  icon: CategoryIconKey;
+  isActive: boolean;
+  isSystemDefault?: boolean;
+  sortOrder: number;
+  createdAt: string;
+}
+
+export interface PaymentMethod {
+  id: string;
+  householdId: string;
+  name: string;
+  i18nKey?: 'cash';
+  type: PaymentMethodType;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+}
+
+export interface Transaction {
+  id: string;
+  householdId: string;
+  type: TransactionType;
+  amount: number;
+  currency: Currency;
+  categoryId: string;
+  paymentMethodId: string;
+  familyMemberId?: string;
+  transactionDate: string; // YYYY-MM-DD local calendar date
+  description: string;
+  isDemo?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HouseholdSettings {
+  householdId: string;
+  language: Language;
+  primaryCurrency: Currency;
+  defaultFamilyMemberId?: string;
+  updatedAt: string;
+}
+
+export interface TransactionFilters {
+  search: string;
+  dateFrom: string;
+  dateTo: string;
+  categoryId: string; // '' means all
+  paymentMethodId: string; // '' means all
+  sortBy: 'date-desc' | 'date-asc' | 'amount-desc' | 'amount-asc';
+}
+
+export interface BudgetDatabaseState {
+  schemaVersion: number;
+  user: User;
+  household: Household;
+  settings: HouseholdSettings;
+  familyMembers: FamilyMember[];
+  categories: Category[];
+  paymentMethods: PaymentMethod[];
+  transactions: Transaction[];
+}
+
+export interface ToastMessage {
+  id: string;
+  kind: 'success' | 'error' | 'info';
+  text: string;
+}

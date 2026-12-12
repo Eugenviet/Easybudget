@@ -1,0 +1,285 @@
+import { useState, type FormEvent } from 'react';
+import { ChevronRight, CreditCard, Database, Download, FolderKanban, Trash2, Users } from 'lucide-react';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import type { TranslationDictionary } from '../i18n/types';
+import type {
+  AppSection,
+  Currency,
+  FamilyMember,
+  Language,
+} from '../types/budget';
+
+interface SettingsPageProps {
+  language: Language;
+  primaryCurrency: Currency;
+  householdName: string;
+  familyMembers: FamilyMember[];
+  hasDemoTransactions: boolean;
+  totalTransactionsCount: number;
+  dict: TranslationDictionary;
+  onLanguageChange: (lang: Language) => void;
+  onCurrencyChange: (currency: Currency) => void;
+  onHouseholdNameSave: (name: string) => void;
+  onAddFamilyMember: (name: string) => void;
+  onNavigate: (section: AppSection) => void;
+  onExportAllCsv: () => void;
+  onClearDemo: () => void;
+  onRestoreDemo: () => void;
+}
+
+const CURRENCIES: Currency[] = ['VND', 'RUB', 'USD', 'EUR'];
+
+export function SettingsPage({
+  language,
+  primaryCurrency,
+  householdName,
+  familyMembers,
+  hasDemoTransactions,
+  totalTransactionsCount,
+  dict,
+  onLanguageChange,
+  onCurrencyChange,
+  onHouseholdNameSave,
+  onAddFamilyMember,
+  onNavigate,
+  onExportAllCsv,
+  onClearDemo,
+  onRestoreDemo,
+}: SettingsPageProps) {
+  const [cabinetName, setCabinetName] = useState(householdName);
+  const [memberName, setMemberName] = useState('');
+
+  const handleSaveCabinet = (e: FormEvent) => {
+    e.preventDefault();
+    onHouseholdNameSave(cabinetName);
+  };
+
+  const handleAddMember = (e: FormEvent) => {
+    e.preventDefault();
+    if (!memberName.trim()) return;
+    onAddFamilyMember(memberName);
+    setMemberName('');
+  };
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <div>
+        <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+          {dict.settingsPage.title}
+        </h2>
+        <p className="mt-1 text-sm text-slate-500">{dict.settingsPage.subtitle}</p>
+      </div>
+
+      {/* Language & Currency */}
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+          <h3 className="text-base font-semibold text-slate-900">
+            {dict.settingsPage.languageSectionTitle}
+          </h3>
+          <p className="mt-1 text-sm text-slate-500">
+            {dict.settingsPage.languageSectionDesc}
+          </p>
+          <div className="mt-4">
+            <LanguageSwitcher language={language} onChange={onLanguageChange} />
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+          <h3 className="text-base font-semibold text-slate-900">
+            {dict.settingsPage.currencySectionTitle}
+          </h3>
+          <p className="mt-1 text-sm text-slate-500">
+            {dict.settingsPage.currencySectionDesc}
+          </p>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            {CURRENCIES.map((code) => {
+              const selected = code === primaryCurrency;
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => onCurrencyChange(code)}
+                  className={`min-h-[44px] rounded-xl border px-3 py-2 text-left text-sm transition-colors ${
+                    selected
+                      ? 'border-emerald-600 bg-emerald-50/70 font-semibold text-slate-900'
+                      : 'border-slate-200 bg-white font-medium text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="font-mono-tabular">{code}</div>
+                  <div className="truncate text-xs font-normal text-slate-500">
+                    {dict.currencies[code].label}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-3 text-xs leading-relaxed text-slate-500">
+            {dict.settingsPage.currencyNoRecalcNote}
+          </p>
+        </section>
+      </div>
+
+      {/* Household & Family Members */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+        <h3 className="text-base font-semibold text-slate-900">
+          {dict.settingsPage.householdSectionTitle}
+        </h3>
+
+        <form onSubmit={handleSaveCabinet} className="mt-4 flex flex-col gap-3 sm:flex-row">
+          <div className="flex-1">
+            <label className="mb-1.5 block text-xs font-medium text-slate-600">
+              {dict.settingsPage.householdNameLabel}
+            </label>
+            <input
+              type="text"
+              value={cabinetName}
+              onChange={(e) => setCabinetName(e.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-slate-200 px-3.5 text-sm text-slate-900 outline-none focus:border-emerald-600"
+            />
+          </div>
+          <div className="sm:self-end">
+            <button
+              type="submit"
+              className="min-h-[44px] w-full rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 whitespace-nowrap sm:w-auto"
+            >
+              {dict.settingsPage.householdSaveButton}
+            </button>
+          </div>
+        </form>
+
+        <div className="mt-6 border-t border-slate-100 pt-5">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <Users size={16} className="text-slate-500" />
+            <span>{dict.settingsPage.familyMembersTitle}</span>
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            {dict.settingsPage.familyMembersDesc}
+          </p>
+
+          <div className="mt-3 flex flex-wrap gap-2 text-sm text-slate-700">
+            {familyMembers.map((m, idx) => (
+              <span key={m.id} className="inline-flex items-center gap-2">
+                {idx > 0 && <span className="text-slate-300" aria-hidden="true">·</span>}
+                <span className="font-medium text-slate-800">{m.name}</span>
+              </span>
+            ))}
+          </div>
+
+          <form onSubmit={handleAddMember} className="mt-3 flex gap-2">
+            <input
+              type="text"
+              value={memberName}
+              onChange={(e) => setMemberName(e.target.value)}
+              placeholder={dict.settingsPage.addMemberPlaceholder}
+              className="min-h-[42px] flex-1 rounded-xl border border-slate-200 px-3.5 text-sm text-slate-900 outline-none focus:border-emerald-600"
+            />
+            <button
+              type="submit"
+              className="min-h-[42px] rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+            >
+              {dict.settingsPage.addMemberButton}
+            </button>
+          </form>
+        </div>
+      </section>
+
+      {/* Dictionaries Quick Links */}
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div className="border-b border-slate-100 px-5 py-4 sm:px-6">
+          <h3 className="text-base font-semibold text-slate-900">
+            {dict.settingsPage.dictionariesSectionTitle}
+          </h3>
+        </div>
+        <div className="divide-y divide-slate-100">
+          <button
+            type="button"
+            onClick={() => onNavigate('categories')}
+            className="flex min-h-[56px] w-full items-center justify-between px-5 py-3 text-left transition-colors hover:bg-slate-50 sm:px-6"
+          >
+            <div className="flex items-center gap-3">
+              <FolderKanban size={18} className="text-slate-500" />
+              <span className="text-sm font-medium text-slate-900">
+                {dict.settingsPage.manageCategoriesLink}
+              </span>
+            </div>
+            <ChevronRight size={18} className="text-slate-400" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('paymentMethods')}
+            className="flex min-h-[56px] w-full items-center justify-between px-5 py-3 text-left transition-colors hover:bg-slate-50 sm:px-6"
+          >
+            <div className="flex items-center gap-3">
+              <CreditCard size={18} className="text-slate-500" />
+              <span className="text-sm font-medium text-slate-900">
+                {dict.settingsPage.managePaymentMethodsLink}
+              </span>
+            </div>
+            <ChevronRight size={18} className="text-slate-400" />
+          </button>
+        </div>
+      </section>
+
+      {/* Export & Storage Notice */}
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <section className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+          <div>
+            <h3 className="text-base font-semibold text-slate-900">
+              {dict.settingsPage.exportSectionTitle}
+            </h3>
+            <p className="mt-1 text-sm text-slate-500">
+              {dict.settingsPage.exportSectionDesc}
+            </p>
+          </div>
+          <div className="mt-5">
+            <button
+              type="button"
+              onClick={onExportAllCsv}
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-50"
+            >
+              <Download size={16} />
+              <span>{dict.settingsPage.exportAllCsvButton}</span>
+            </button>
+          </div>
+        </section>
+
+        <section className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+          <div>
+            <div className="flex items-center gap-2">
+              <Database size={16} className="text-slate-500" />
+              <h3 className="text-base font-semibold text-slate-900">
+                {dict.settingsPage.storageSectionTitle}
+              </h3>
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+              {dict.settingsPage.storageLocalNotice}
+            </p>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {hasDemoTransactions ? (
+              <button
+                type="button"
+                onClick={onClearDemo}
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100"
+              >
+                <Trash2 size={14} />
+                <span>{dict.settingsPage.clearDemoAction}</span>
+              </button>
+            ) : (
+              totalTransactionsCount === 0 && (
+                <button
+                  type="button"
+                  onClick={onRestoreDemo}
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                >
+                  <span>{dict.settingsPage.loadDemoAction}</span>
+                </button>
+              )
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

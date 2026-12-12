@@ -1,0 +1,73 @@
+import type { Category, Language, PaymentMethod, Transaction } from '../types/budget';
+import { formatDisplayDate } from './dates';
+
+function escapeCsvCell(value: string | number): string {
+  const str = String(value ?? '');
+  if (/[",\n\r;]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export interface CsvExportHeaders {
+  date: string;
+  amount: string;
+  currency: string;
+  category: string;
+  paymentMethod: string;
+  description: string;
+}
+
+export function exportTransactionsToCsv(
+  transactions: Transaction[],
+  categories: Category[],
+  paymentMethods: PaymentMethod[],
+  language: Language,
+  headers: CsvExportHeaders,
+  resolveCategoryName: (cat: Category | undefined, lang: Language) => string,
+  resolvePaymentName: (pm: PaymentMethod | undefined, lang: Language) => string
+): void {
+  const catMap = new Map(categories.map((c) => [c.id, c]));
+  const pmMap = new Map(paymentMethods.map((p) => [p.id, p]));
+
+  const headerRow = [
+    headers.date,
+    headers.amount,
+    headers.currency,
+    headers.category,
+    headers.paymentMethod,
+    headers.description,
+  ]
+    .map(escapeCsvCell)
+    .join(',');
+
+  const rows = transactions.map((tx) => {
+    const categoryName = resolveCategoryName(catMap.get(tx.categoryId), language);
+    const paymentName = resolvePaymentName(pmMap.get(tx.paymentMethodId), language);
+
+    return [
+      formatDisplayDate(tx.transactionDate, language),
+      tx.amount,
+      tx.currency,
+      categoryName,
+      paymentName,
+      tx.description,
+    ]
+      .map(escapeCsvCell)
+      .join(',');
+  });
+
+  // UTF-8 BOM ensures Microsoft Excel opens Cyrillic and Vietnamese diacritics cleanly
+  const csvContent = '\uFEFF' + [headerRow, ...rows].join('\r\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+
+  const link = document.createElement('a');
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  link.href = url;
+  link.setAttribute('download', `easybudget_expenses_${dateStamp}.csv`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}

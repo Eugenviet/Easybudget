@@ -1,0 +1,8 @@
+{
+  "name": "EasyBudget",
+  "description": "Personal and family expense tracker with multi-language support (RU, VI, EN), multi-currency readiness, analytics dashboard, and CSV export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

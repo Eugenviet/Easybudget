@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
 import { Check, CreditCard, FolderKanban } from 'lucide-react';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { resolveCategoryName, resolvePaymentMethodName } from '../i18n';
@@ -12,7 +21,14 @@ import type {
   PaymentMethod,
   TransactionType,
 } from '../types/budget';
-import { parseMoneyInput } from '../utils/money';
+import { isCategoryForTransactionType } from '../utils/categoryType';
+import {
+  formatMoneyInput,
+  formatMoneyInputWithCursor,
+  handleMoneySpaceKeyDeletion,
+  multiplyMoneyInputByThousand,
+  parseMoneyInput,
+} from '../utils/money';
 
 interface AddExpensePageProps {
   categories: Category[];
@@ -23,17 +39,6 @@ interface AddExpensePageProps {
   dict: TranslationDictionary;
   onSaveExpense: (input: CreateExpenseInput) => Promise<boolean> | boolean | void;
   onNavigate: (section: AppSection) => void;
-}
-
-const INCOME_DEFAULT_CATEGORY_SUFFIXES = [
-  'cat_salary',
-  'cat_freelance',
-  'cat_business',
-  'cat_other_income',
-];
-
-function isDefaultIncomeCategory(categoryId: string): boolean {
-  return INCOME_DEFAULT_CATEGORY_SUFFIXES.some((suffix) => categoryId.endsWith(suffix));
 }
 
 export function AddExpensePage({
@@ -47,36 +52,37 @@ export function AddExpensePage({
   onNavigate,
 }: AddExpensePageProps) {
   const amountInputRef = useRef<HTMLInputElement | null>(null);
+  const nextCursorRef = useRef<number | null>(null);
 
   const [transactionType, setTransactionType] = useState<TransactionType>('expense');
   const [amountRaw, setAmountRaw] = useState('');
   const [date, setDate] = useState(todayISO);
   const [categoryId, setCategoryId] = useState(() => {
-    const firstExpense = categories.find((c) => !isDefaultIncomeCategory(c.id));
-    return (firstExpense ?? categories[0])?.id ?? '';
+    const firstExpense = categories.find((c) => isCategoryForTransactionType(c, 'expense'));
+    return firstExpense?.id ?? '';
   });
   const [paymentMethodId, setPaymentMethodId] = useState(() => paymentMethods[0]?.id ?? '');
   const [description, setDescription] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const orderedCategories = useMemo(() => {
-    if (transactionType === 'income') {
-      const incomeDefaults = categories.filter((c) => isDefaultIncomeCategory(c.id));
-      const others = categories.filter((c) => !isDefaultIncomeCategory(c.id));
-      return [...incomeDefaults, ...others];
-    }
-    const expenseDefaults = categories.filter((c) => !isDefaultIncomeCategory(c.id));
-    const incomeDefaults = categories.filter((c) => isDefaultIncomeCategory(c.id));
-    return [...expenseDefaults, ...incomeDefaults];
-  }, [categories, transactionType]);
+  const filteredCategories = useMemo(
+    () => categories.filter((c) => isCategoryForTransactionType(c, transactionType)),
+    [categories, transactionType]
+  );
 
-  // Keep valid defaults if active lists change
+  // Keep valid defaults if active lists or type selection change
   useEffect(() => {
-    if (orderedCategories.length > 0 && !orderedCategories.some((c) => c.id === categoryId)) {
-      setCategoryId(orderedCategories[0].id);
+    if (filteredCategories.length === 0) {
+      if (categoryId !== '') {
+        setCategoryId('');
+      }
+      return;
     }
-  }, [orderedCategories, categoryId]);
+    if (!filteredCategories.some((c) => c.id === categoryId)) {
+      setCategoryId(filteredCategories[0].id);
+    }
+  }, [filteredCategories, categoryId]);
 
   useEffect(() => {
     if (paymentMethods.length > 0 && !paymentMethods.some((p) => p.id === paymentMethodId)) {
@@ -89,17 +95,51 @@ export function AddExpensePage({
     setTransactionType(nextType);
     setError('');
 
-    if (nextType === 'income' && !isDefaultIncomeCategory(categoryId)) {
-      const firstIncomeCat = categories.find((c) => isDefaultIncomeCategory(c.id));
-      if (firstIncomeCat) {
-        setCategoryId(firstIncomeCat.id);
-      }
-    } else if (nextType === 'expense' && isDefaultIncomeCategory(categoryId)) {
-      const firstExpenseCat = categories.find((c) => !isDefaultIncomeCategory(c.id));
-      if (firstExpenseCat) {
-        setCategoryId(firstExpenseCat.id);
-      }
+    const nextCategories = categories.filter((c) => isCategoryForTransactionType(c, nextType));
+    if (!nextCategories.some((c) => c.id === categoryId)) {
+      setCategoryId(nextCategories[0]?.id ?? '');
     }
+  };
+
+  useLayoutEffect(() => {
+    const input = amountInputRef.current;
+    const cursor = nextCursorRef.current;
+    if (cursor !== null && input && document.activeElement === input) {
+      input.setSelectionRange(cursor, cursor);
+    }
+    nextCursorRef.current = null;
+  }, [amountRaw]);
+
+  const handleAmountChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const { value, cursor } = formatMoneyInputWithCursor(
+      e.target.value,
+      e.target.selectionStart
+    );
+    nextCursorRef.current = cursor;
+    setAmountRaw(value);
+  };
+
+  const handleAmountKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    const result = handleMoneySpaceKeyDeletion(
+      amountRaw,
+      e.key,
+      e.currentTarget.selectionStart,
+      e.currentTarget.selectionEnd
+    );
+    if (result) {
+      e.preventDefault();
+      nextCursorRef.current = result.cursor;
+      setAmountRaw(result.value);
+    }
+  };
+
+  const handleAppendThreeZeros = () => {
+    const next = multiplyMoneyInputByThousand(amountRaw);
+    if (next === null) return;
+    const formatted = formatMoneyInput(next);
+    nextCursorRef.current = formatted.length;
+    setAmountRaw(formatted);
+    amountInputRef.current?.focus();
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -148,20 +188,7 @@ export function AddExpensePage({
     }
   };
 
-  const quickPresets =
-    primaryCurrency === 'VND'
-      ? transactionType === 'income'
-        ? [500000, 1000000, 5000000, 10000000]
-        : [50000, 100000, 200000, 500000]
-      : primaryCurrency === 'RUB'
-        ? transactionType === 'income'
-          ? [5000, 10000, 30000, 50000]
-          : [500, 1000, 2000, 5000]
-        : transactionType === 'income'
-          ? [100, 250, 500, 1000]
-          : [10, 25, 50, 100];
-
-  const cannotSave = categories.length === 0 || paymentMethods.length === 0;
+  const cannotSave = filteredCategories.length === 0 || paymentMethods.length === 0;
   const isIncome = transactionType === 'income';
 
   return (
@@ -175,7 +202,7 @@ export function AddExpensePage({
         </p>
       </div>
 
-      {categories.length === 0 && (
+      {filteredCategories.length === 0 && (
         <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <span>{dict.expenseForm.noActiveCategories}</span>
           <button
@@ -205,7 +232,7 @@ export function AddExpensePage({
 
       <form
         onSubmit={handleSubmit}
-        className="space-y-6 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7"
+        className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
       >
         {error && (
           <div
@@ -256,35 +283,31 @@ export function AddExpensePage({
             >
               {dict.expenseForm.amountLabel} ({primaryCurrency}) *
             </label>
-            <div className="relative">
-              <input
-                ref={amountInputRef}
-                id="expense-amount"
-                type="text"
-                inputMode={primaryCurrency === 'VND' ? 'numeric' : 'decimal'}
-                value={amountRaw}
-                onChange={(e) => setAmountRaw(e.target.value)}
-                placeholder={dict.expenseForm.amountPlaceholder}
-                className="font-mono-tabular min-h-[54px] w-full rounded-xl border border-slate-200 bg-slate-50/50 pr-16 pl-4 text-2xl font-bold text-slate-900 outline-none transition-colors placeholder:text-slate-300 focus:border-emerald-600 focus:bg-white"
-              />
-              <span className="font-mono-tabular pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-sm font-semibold text-slate-400">
-                {primaryCurrency}
-              </span>
-            </div>
-
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              {quickPresets.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => setAmountRaw(String(preset))}
-                  className="font-mono-tabular min-h-[36px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100"
-                >
-                  {preset.toLocaleString(
-                    language === 'ru' ? 'ru-RU' : language === 'vi' ? 'vi-VN' : 'en-US'
-                  )}
-                </button>
-              ))}
+            <div className="flex items-stretch gap-2">
+              <div className="relative min-w-0 flex-1">
+                <input
+                  ref={amountInputRef}
+                  id="expense-amount"
+                  type="text"
+                  inputMode={primaryCurrency === 'VND' ? 'numeric' : 'decimal'}
+                  value={amountRaw}
+                  onChange={handleAmountChange}
+                  onKeyDown={handleAmountKeyDown}
+                  placeholder={dict.expenseForm.amountPlaceholder}
+                  className="font-mono-tabular min-h-[54px] w-full rounded-xl border border-slate-200 bg-slate-50/50 pr-14 pl-4 text-2xl font-bold text-slate-900 outline-none transition-colors placeholder:text-slate-300 focus:border-emerald-600 focus:bg-white sm:pr-16"
+                />
+                <span className="font-mono-tabular pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-sm font-semibold text-slate-400 sm:right-4">
+                  {primaryCurrency}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleAppendThreeZeros}
+                aria-label="+000"
+                className="font-mono-tabular min-h-[54px] shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm font-bold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 active:scale-[0.98]"
+              >
+                +000
+              </button>
             </div>
           </div>
 
@@ -312,7 +335,7 @@ export function AddExpensePage({
             {dict.expenseForm.categoryLabel} *
           </label>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {orderedCategories.map((cat) => {
+            {filteredCategories.map((cat) => {
               const isSelected = cat.id === categoryId;
               return (
                 <button

@@ -41,6 +41,7 @@ export interface TranslationDictionary {
     unknownCategory: string;
     unknownPaymentMethod: string;
     cashDefaultName: string;
+    bankDefaultName: string;
     demoTag: string;
     saving: string;
     operationFailed: string;

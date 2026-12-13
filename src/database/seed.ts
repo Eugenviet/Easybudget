@@ -220,7 +220,8 @@ export function createDefaultPaymentMethods(
     {
       id: `${prefix}pm_bidv`,
       householdId,
-      name: 'BIDV',
+      name: 'Банк',
+      i18nKey: 'bank',
       type: 'bank',
       isActive: true,
       sortOrder: 1,

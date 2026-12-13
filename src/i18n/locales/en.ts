@@ -63,6 +63,7 @@ export const en: TranslationDictionary = {
     unknownCategory: 'Category',
     unknownPaymentMethod: 'Payment method',
     cashDefaultName: 'Cash',
+    bankDefaultName: 'Bank',
     demoTag: 'Sample',
     saving: 'Saving...',
     operationFailed: 'Failed to save changes',

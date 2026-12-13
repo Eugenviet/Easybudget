@@ -63,6 +63,7 @@ export const ru: TranslationDictionary = {
     unknownCategory: 'Категория',
     unknownPaymentMethod: 'Способ оплаты',
     cashDefaultName: 'Наличные',
+    bankDefaultName: 'Банк',
     demoTag: 'Пример',
     saving: 'Сохранение...',
     operationFailed: 'Не удалось сохранить изменения',

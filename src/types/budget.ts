@@ -87,7 +87,7 @@ export interface PaymentMethod {
   id: string;
   householdId: string;
   name: string;
-  i18nKey?: 'cash';
+  i18nKey?: 'cash' | 'bank';
   type: PaymentMethodType;
   isActive: boolean;
   sortOrder: number;

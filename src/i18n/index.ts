@@ -53,5 +53,11 @@ export function resolvePaymentMethodName(
   if (method.i18nKey === 'cash') {
     return getDictionary(language).common.cashDefaultName;
   }
+  if (
+    method.i18nKey === 'bank' ||
+    (method.type === 'bank' && method.name.trim().toUpperCase() === 'BIDV')
+  ) {
+    return getDictionary(language).common.bankDefaultName;
+  }
   return method.name;
 }

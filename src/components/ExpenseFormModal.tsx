@@ -1,4 +1,13 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
 import { X } from 'lucide-react';
 import { resolveCategoryName, resolvePaymentMethodName } from '../i18n';
 import type { TranslationDictionary } from '../i18n/types';
@@ -10,7 +19,14 @@ import type {
   Transaction,
   TransactionType,
 } from '../types/budget';
-import { parseMoneyInput } from '../utils/money';
+import { isCategoryForTransactionType } from '../utils/categoryType';
+import {
+  formatMoneyInput,
+  formatMoneyInputWithCursor,
+  handleMoneySpaceKeyDeletion,
+  multiplyMoneyInputByThousand,
+  parseMoneyInput,
+} from '../utils/money';
 
 interface ExpenseFormModalProps {
   transaction: Transaction | null;
@@ -31,6 +47,9 @@ export function ExpenseFormModal({
   onSave,
   onClose,
 }: ExpenseFormModalProps) {
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
+  const nextCursorRef = useRef<number | null>(null);
+
   const [transactionType, setTransactionType] = useState<TransactionType>('expense');
   const [amountRaw, setAmountRaw] = useState('');
   const [date, setDate] = useState('');
@@ -43,7 +62,7 @@ export function ExpenseFormModal({
   useEffect(() => {
     if (transaction) {
       setTransactionType(transaction.type);
-      setAmountRaw(String(transaction.amount));
+      setAmountRaw(formatMoneyInput(String(transaction.amount)));
       setDate(transaction.transactionDate);
       setCategoryId(transaction.categoryId);
       setPaymentMethodId(transaction.paymentMethodId);
@@ -52,16 +71,87 @@ export function ExpenseFormModal({
     }
   }, [transaction]);
 
+  useLayoutEffect(() => {
+    const input = amountInputRef.current;
+    const cursor = nextCursorRef.current;
+    if (cursor !== null && input && document.activeElement === input) {
+      input.setSelectionRange(cursor, cursor);
+    }
+    nextCursorRef.current = null;
+  }, [amountRaw]);
+
+  const selectableCategories = useMemo(() => {
+    if (!transaction) return [];
+    const matching = categories.filter(
+      (c) =>
+        isCategoryForTransactionType(c, transactionType) &&
+        (c.isActive || c.id === transaction.categoryId)
+    );
+    if (
+      transactionType === transaction.type &&
+      !matching.some((c) => c.id === transaction.categoryId)
+    ) {
+      const assigned = categories.find((c) => c.id === transaction.categoryId);
+      if (assigned) {
+        return [assigned, ...matching];
+      }
+    }
+    return matching;
+  }, [categories, transaction, transactionType]);
+
+  const selectablePaymentMethods = useMemo(() => {
+    if (!transaction) return [];
+    return paymentMethods.filter((pm) => pm.isActive || pm.id === transaction.paymentMethodId);
+  }, [paymentMethods, transaction]);
+
   if (!transaction) return null;
 
-  // Include currently assigned category/payment method even if later disabled,
-  // so historical records stay editable without breaking links.
-  const selectableCategories = categories.filter(
-    (c) => c.isActive || c.id === transaction.categoryId
-  );
-  const selectablePaymentMethods = paymentMethods.filter(
-    (pm) => pm.isActive || pm.id === transaction.paymentMethodId
-  );
+  const handleTypeSwitch = (nextType: TransactionType) => {
+    if (nextType === transactionType) return;
+    setTransactionType(nextType);
+    setError('');
+
+    const nextMatching = categories.filter(
+      (c) =>
+        isCategoryForTransactionType(c, nextType) &&
+        (c.isActive || c.id === transaction.categoryId)
+    );
+    if (!nextMatching.some((c) => c.id === categoryId)) {
+      setCategoryId(nextMatching[0]?.id ?? '');
+    }
+  };
+
+  const handleAmountChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const { value, cursor } = formatMoneyInputWithCursor(
+      e.target.value,
+      e.target.selectionStart
+    );
+    nextCursorRef.current = cursor;
+    setAmountRaw(value);
+  };
+
+  const handleAmountKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    const result = handleMoneySpaceKeyDeletion(
+      amountRaw,
+      e.key,
+      e.currentTarget.selectionStart,
+      e.currentTarget.selectionEnd
+    );
+    if (result) {
+      e.preventDefault();
+      nextCursorRef.current = result.cursor;
+      setAmountRaw(result.value);
+    }
+  };
+
+  const handleAppendThreeZeros = () => {
+    const next = multiplyMoneyInputByThousand(amountRaw);
+    if (next === null) return;
+    const formatted = formatMoneyInput(next);
+    nextCursorRef.current = formatted.length;
+    setAmountRaw(formatted);
+    amountInputRef.current?.focus();
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -137,7 +227,7 @@ export function ExpenseFormModal({
             <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
               <button
                 type="button"
-                onClick={() => setTransactionType('expense')}
+                onClick={() => handleTypeSwitch('expense')}
                 className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                   transactionType === 'expense'
                     ? 'bg-white text-slate-900 shadow-xs'
@@ -148,7 +238,7 @@ export function ExpenseFormModal({
               </button>
               <button
                 type="button"
-                onClick={() => setTransactionType('income')}
+                onClick={() => handleTypeSwitch('income')}
                 className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                   transactionType === 'income'
                     ? 'bg-emerald-600 text-white shadow-xs'
@@ -165,14 +255,26 @@ export function ExpenseFormModal({
               <label className="mb-1.5 block text-xs font-medium text-slate-600">
                 {dict.expenseForm.amountLabel} ({transaction.currency}) *
               </label>
-              <input
-                type="text"
-                inputMode={transaction.currency === 'VND' ? 'numeric' : 'decimal'}
-                value={amountRaw}
-                onChange={(e) => setAmountRaw(e.target.value)}
-                className="font-mono-tabular min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-base font-semibold text-slate-900 outline-none transition-colors focus:border-emerald-600"
-                required
-              />
+              <div className="flex items-stretch gap-2">
+                <input
+                  ref={amountInputRef}
+                  type="text"
+                  inputMode={transaction.currency === 'VND' ? 'numeric' : 'decimal'}
+                  value={amountRaw}
+                  onChange={handleAmountChange}
+                  onKeyDown={handleAmountKeyDown}
+                  className="font-mono-tabular min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-base font-semibold text-slate-900 outline-none transition-colors focus:border-emerald-600"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={handleAppendThreeZeros}
+                  aria-label="+000"
+                  className="font-mono-tabular min-h-[44px] shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 active:scale-[0.98]"
+                >
+                  +000
+                </button>
+              </div>
             </div>
 
             <div>

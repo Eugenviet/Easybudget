@@ -228,17 +228,21 @@ export function mapCategoryToRow(category: Category): CategoryRow {
 }
 
 const DEFAULT_CASH_NAMES = new Set(['Наличные', 'Tiền mặt', 'Cash']);
+const DEFAULT_BANK_NAMES = new Set(['bidv', 'банк', 'ngân hàng', 'bank']);
 
 export function mapPaymentMethodFromRow(row: PaymentMethodRow): PaymentMethod {
   const isDefaultCash =
     row.type === 'cash' &&
     (row.id.endsWith('pm_cash') || DEFAULT_CASH_NAMES.has(row.name.trim()));
+  const isDefaultBank =
+    row.type === 'bank' &&
+    DEFAULT_BANK_NAMES.has(row.name.trim().toLowerCase());
 
   return {
     id: row.id,
     householdId: row.household_id,
     name: row.name,
-    i18nKey: isDefaultCash ? 'cash' : undefined,
+    i18nKey: isDefaultCash ? 'cash' : isDefaultBank ? 'bank' : undefined,
     type: row.type,
     isActive: Boolean(row.is_active),
     sortOrder: Number(row.sort_order),

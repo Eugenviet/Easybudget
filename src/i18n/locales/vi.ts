@@ -63,6 +63,7 @@ export const vi: TranslationDictionary = {
     unknownCategory: 'Danh mục',
     unknownPaymentMethod: 'Thanh toán',
     cashDefaultName: 'Tiền mặt',
+    bankDefaultName: 'Ngân hàng',
     demoTag: 'Mẫu',
     saving: 'Đang lưu...',
     operationFailed: 'Không thể lưu thay đổi',

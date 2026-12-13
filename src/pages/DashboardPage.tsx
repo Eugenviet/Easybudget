@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ArrowRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { DailyExpensesChart } from '../components/DailyExpensesChart';
@@ -11,6 +12,7 @@ import type {
   PaymentMethod,
   PeriodPreset,
   Transaction,
+  TransactionType,
 } from '../types/budget';
 import type { DashboardAnalytics } from '../utils/analytics';
 import { formatDisplayDate, type DateRange } from '../utils/dates';
@@ -30,10 +32,14 @@ interface DashboardPageProps {
   onPeriodChange: (preset: PeriodPreset) => void;
   onCustomRangeChange: (range: DateRange) => void;
   onNavigate: (section: AppSection) => void;
-  onCategoryClick: (categoryId: string, range: DateRange) => void;
+  onCategoryClick: (
+    categoryId: string,
+    range: DateRange,
+    txType?: 'all' | TransactionType
+  ) => void;
   onEditTransaction: (tx: Transaction) => void;
   onClearDemo: () => void;
-  onOpenDateInHistory: (date: string) => void;
+  onOpenDateInHistory: (date: string, txType?: 'all' | TransactionType) => void;
 }
 
 const PERIOD_PRESETS: PeriodPreset[] = [
@@ -45,6 +51,13 @@ const PERIOD_PRESETS: PeriodPreset[] = [
   'prevMonth',
   'custom',
 ];
+
+function formatSignedNet(amount: number, currency: Currency, language: Language): string {
+  if (amount > 0) {
+    return `+${formatMoney(amount, currency, language)}`;
+  }
+  return formatMoney(amount, currency, language);
+}
 
 export function DashboardPage({
   analytics,
@@ -65,8 +78,15 @@ export function DashboardPage({
   onClearDemo,
   onOpenDateInHistory,
 }: DashboardPageProps) {
+  const [analyticsMode, setAnalyticsMode] = useState<TransactionType>('expense');
+
   const categoryMap = new Map(categories.map((c) => [c.id, c]));
   const paymentMap = new Map(paymentMethods.map((p) => [p.id, p]));
+
+  const activeBreakdown =
+    analyticsMode === 'income'
+      ? analytics.incomeCategoryBreakdown
+      : analytics.categoryBreakdown;
 
   return (
     <div className="space-y-6">
@@ -158,7 +178,7 @@ export function DashboardPage({
         </div>
       )}
 
-      {/* Empty State when no expenses exist at all */}
+      {/* Empty State when no transactions exist at all */}
       {totalTransactionsCount === 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white px-6 py-14 text-center">
           <h3 className="text-lg font-semibold text-slate-900">
@@ -180,22 +200,23 @@ export function DashboardPage({
         </div>
       ) : (
         <>
-          {/* 4 KPI Summary Strip */}
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-            <div className="col-span-2 rounded-2xl border border-slate-900/15 bg-white p-5 sm:col-span-1">
+          {/* Period Cashflow KPIs: Income, Expenses, Balance */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+            <div className="rounded-2xl border border-emerald-200/80 bg-white p-5">
               <div className="text-xs font-medium text-slate-500">
-                {dict.dashboard.periodTotal}
+                {dict.dashboard.periodIncome}
               </div>
-              <div className="font-mono-tabular mt-2 text-2xl font-bold tracking-tight text-slate-900">
-                {formatMoney(analytics.periodTotal, primaryCurrency, language)}
+              <div className="font-mono-tabular mt-2 text-2xl font-bold tracking-tight text-emerald-700">
+                {analytics.periodIncome > 0 ? '+' : ''}
+                {formatMoney(analytics.periodIncome, primaryCurrency, language)}
               </div>
               <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
-                {analytics.periodCount} {dict.common.operationsCount}
-                {analytics.periodOtherCurrencies.length > 0 && (
+                {analytics.periodIncomeCount} {dict.common.operationsCount}
+                {analytics.periodIncomeOtherCurrencies.length > 0 && (
                   <>
                     {' · '}
-                    {analytics.periodOtherCurrencies
-                      .map((oc) => formatMoney(oc.amount, oc.currency, language))
+                    {analytics.periodIncomeOtherCurrencies
+                      .map((oc) => `+${formatMoney(oc.amount, oc.currency, language)}`)
                       .join(', ')}
                   </>
                 )}
@@ -204,46 +225,106 @@ export function DashboardPage({
 
             <div className="rounded-2xl border border-slate-200 bg-white p-5">
               <div className="text-xs font-medium text-slate-500">
-                {dict.dashboard.todayTotal}
+                {dict.dashboard.periodExpense}
               </div>
-              <div className="font-mono-tabular mt-2 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-                {formatMoney(analytics.todayTotal, primaryCurrency, language)}
+              <div className="font-mono-tabular mt-2 text-2xl font-bold tracking-tight text-slate-900">
+                {analytics.periodTotal > 0 ? '-' : ''}
+                {formatMoney(analytics.periodTotal, primaryCurrency, language)}
               </div>
               <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
+                {analytics.periodCount} {dict.common.operationsCount}
+                {analytics.periodOtherCurrencies.length > 0 && (
+                  <>
+                    {' · '}
+                    {analytics.periodOtherCurrencies
+                      .map((oc) => `-${formatMoney(oc.amount, oc.currency, language)}`)
+                      .join(', ')}
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-900/15 bg-white p-5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-500">
+                  {dict.dashboard.periodBalance}
+                </span>
+                <span className="text-[11px] text-slate-400">
+                  {dict.dashboard.balanceFormulaHint}
+                </span>
+              </div>
+              <div
+                className={`font-mono-tabular mt-2 text-2xl font-bold tracking-tight ${
+                  analytics.periodBalance > 0
+                    ? 'text-emerald-700'
+                    : analytics.periodBalance < 0
+                      ? 'text-red-600'
+                      : 'text-slate-900'
+                }`}
+              >
+                {formatSignedNet(analytics.periodBalance, primaryCurrency, language)}
+              </div>
+              <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
+                {analytics.periodIncomeCount + analytics.periodCount} {dict.common.operationsCount}
+                {analytics.periodBalanceOtherCurrencies.length > 0 && (
+                  <>
+                    {' · '}
+                    {analytics.periodBalanceOtherCurrencies
+                      .map((oc) => formatSignedNet(oc.amount, oc.currency, language))
+                      .join(', ')}
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Quick Expense Pace Strip */}
+          <div className="grid grid-cols-3 gap-3 sm:gap-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+              <div className="text-xs font-medium text-slate-500">
+                {dict.dashboard.todayTotal}
+              </div>
+              <div className="font-mono-tabular mt-1.5 text-base font-bold tracking-tight text-slate-900 sm:text-xl">
+                {formatMoney(analytics.todayTotal, primaryCurrency, language)}
+              </div>
+              <div className="mt-1 text-xs text-slate-500 tabular-nums">
                 {analytics.todayCount} {dict.common.operationsCount}
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
               <div className="text-xs font-medium text-slate-500">
                 {dict.dashboard.last7DaysTotal}
               </div>
-              <div className="font-mono-tabular mt-2 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+              <div className="font-mono-tabular mt-1.5 text-base font-bold tracking-tight text-slate-900 sm:text-xl">
                 {formatMoney(analytics.last7DaysTotal, primaryCurrency, language)}
               </div>
-              <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
+              <div className="mt-1 text-xs text-slate-500 tabular-nums">
                 {analytics.last7DaysCount} {dict.common.operationsCount}
               </div>
             </div>
 
-            <div className="col-span-2 rounded-2xl border border-slate-200 bg-white p-5 sm:col-span-1">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
               <div className="text-xs font-medium text-slate-500">
                 {dict.dashboard.thisMonthTotal}
               </div>
-              <div className="font-mono-tabular mt-2 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+              <div className="font-mono-tabular mt-1.5 text-base font-bold tracking-tight text-slate-900 sm:text-xl">
                 {formatMoney(analytics.thisMonthTotal, primaryCurrency, language)}
               </div>
-              <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
+              <div className="mt-1 text-xs text-slate-500 tabular-nums">
                 {analytics.thisMonthCount} {dict.common.operationsCount}
               </div>
             </div>
           </div>
 
-          {/* Analytics Grid: Daily Chart + Category Breakdown */}
+          {/* Analytics Grid: Daily Chart + Category Breakdown (Strictly Separated by Type) */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <div className="lg:col-span-7">
               <DailyExpensesChart
-                series={analytics.dailySeries}
+                expenseSeries={analytics.dailySeries}
+                incomeSeries={analytics.dailyIncomeSeries}
+                mode={analyticsMode}
+                onModeChange={setAnalyticsMode}
                 currency={primaryCurrency}
                 language={language}
                 dict={dict}
@@ -252,27 +333,60 @@ export function DashboardPage({
             </div>
 
             <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-5">
-              <div>
-                <h3 className="text-base font-semibold text-slate-900">
-                  {dict.dashboard.categoryBreakdownTitle}
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {dict.dashboard.categoryBreakdownHint}
-                </p>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-semibold text-slate-900">
+                    {dict.dashboard.categoryBreakdownTitle}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {dict.dashboard.categoryBreakdownHint}
+                  </p>
+                </div>
+
+                <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setAnalyticsMode('expense')}
+                    className={`min-h-[30px] rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                      analyticsMode === 'expense'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {dict.transactionTypes.expense}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAnalyticsMode('income')}
+                    className={`min-h-[30px] rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                      analyticsMode === 'income'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {dict.transactionTypes.income}
+                  </button>
+                </div>
               </div>
 
-              {analytics.categoryBreakdown.length === 0 ? (
+              {activeBreakdown.length === 0 ? (
                 <div className="mt-6 flex h-44 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 text-center text-sm text-slate-500">
-                  {dict.dashboard.noExpensesPeriod}
+                  {analyticsMode === 'income'
+                    ? dict.dashboard.noIncomePeriod
+                    : dict.dashboard.noExpensesPeriod}
                 </div>
               ) : (
                 <div className="mt-4 divide-y divide-slate-100">
-                  {analytics.categoryBreakdown.map((item) => (
+                  {activeBreakdown.map((item) => (
                     <button
                       key={item.category.id}
                       type="button"
                       onClick={() =>
-                        onCategoryClick(item.category.id, analytics.periodRange)
+                        onCategoryClick(
+                          item.category.id,
+                          analytics.periodRange,
+                          analyticsMode
+                        )
                       }
                       className="group flex min-h-[56px] w-full flex-col justify-center gap-2 py-3 text-left transition-colors hover:bg-slate-50/80"
                     >
@@ -294,7 +408,14 @@ export function DashboardPage({
                         </div>
 
                         <div className="shrink-0 text-right">
-                          <span className="font-mono-tabular text-sm font-semibold text-slate-900">
+                          <span
+                            className={`font-mono-tabular text-sm font-semibold ${
+                              analyticsMode === 'income'
+                                ? 'text-emerald-700'
+                                : 'text-slate-900'
+                            }`}
+                          >
+                            {analyticsMode === 'income' ? '+' : '-'}
                             {formatMoney(item.totalPrimary, primaryCurrency, language)}
                           </span>
                           <span className="ml-2 text-xs text-slate-400 tabular-nums">
@@ -341,6 +462,7 @@ export function DashboardPage({
                 const pm = paymentMap.get(tx.paymentMethodId);
                 const catName = resolveCategoryName(cat, language);
                 const pmName = resolvePaymentMethodName(pm, language);
+                const isIncome = tx.type === 'income';
 
                 return (
                   <div
@@ -375,6 +497,14 @@ export function DashboardPage({
                             {formatDisplayDate(tx.transactionDate, language)}
                           </span>
                           <span aria-hidden="true">·</span>
+                          <span
+                            className={
+                              isIncome ? 'font-medium text-emerald-700' : 'text-slate-600'
+                            }
+                          >
+                            {dict.transactionTypes[tx.type]}
+                          </span>
+                          <span aria-hidden="true">·</span>
                           <span>{catName}</span>
                           <span aria-hidden="true">·</span>
                           <span>{pmName}</span>
@@ -383,7 +513,12 @@ export function DashboardPage({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-mono-tabular text-sm font-semibold text-slate-900">
+                      <span
+                        className={`font-mono-tabular text-sm font-semibold ${
+                          isIncome ? 'text-emerald-700' : 'text-slate-900'
+                        }`}
+                      >
+                        {isIncome ? '+' : '-'}
                         {formatMoney(tx.amount, tx.currency, language)}
                       </span>
                       <button

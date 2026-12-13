@@ -2,6 +2,7 @@ import type { User as SupabaseAuthUser } from '@supabase/supabase-js';
 import {
   createDefaultCategories,
   createDefaultFamilyMembers,
+  createDefaultIncomeCategories,
   createDefaultPaymentMethods,
 } from '../database/seed';
 import { requireSupabaseClient } from '../lib/supabase';
@@ -254,6 +255,26 @@ async function executeBootstrap(
       () => supabaseRepository.createCategoriesBatch(defaultCategories),
       householdId
     );
+  } else {
+    const existingIds = new Set(existingCategories.map((c) => c.id));
+    const existingNames = new Set(
+      existingCategories.flatMap((c) =>
+        [c.nameRu, c.nameVi, c.nameEn].map((n) => n.trim().toLowerCase()).filter(Boolean)
+      )
+    );
+    const missingIncomeCategories = createDefaultIncomeCategories(householdId, true).filter(
+      (cat) =>
+        !existingIds.has(cat.id) &&
+        !existingNames.has(cat.nameRu.trim().toLowerCase()) &&
+        !existingNames.has(cat.nameEn.trim().toLowerCase())
+    );
+    if (missingIncomeCategories.length > 0) {
+      await runStep(
+        'categories_create',
+        () => supabaseRepository.createCategoriesBatch(missingIncomeCategories),
+        householdId
+      );
+    }
   }
 
   if (existingPaymentMethods.length === 0) {

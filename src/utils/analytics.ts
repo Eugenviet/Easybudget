@@ -10,12 +10,21 @@ import {
   getDateRangeForPreset,
   type DateRange,
 } from './dates';
-import { sumExactAmounts } from './money';
+import { fromMinorUnits, sumExactAmounts, toMinorUnits } from './money';
 
 export interface CurrencyAmountSummary {
   currency: Currency;
   amount: number;
   count: number;
+}
+
+export interface CurrencyCashflowSummary {
+  currency: Currency;
+  income: number;
+  expense: number;
+  net: number;
+  incomeCount: number;
+  expenseCount: number;
 }
 
 export interface CategoryBreakdownItem {
@@ -37,6 +46,11 @@ export interface DashboardAnalytics {
   periodTotal: number;
   periodCount: number;
   periodOtherCurrencies: CurrencyAmountSummary[];
+  periodIncome: number;
+  periodIncomeCount: number;
+  periodIncomeOtherCurrencies: CurrencyAmountSummary[];
+  periodBalance: number;
+  periodBalanceOtherCurrencies: CurrencyAmountSummary[];
   todayTotal: number;
   todayCount: number;
   last7DaysTotal: number;
@@ -44,7 +58,9 @@ export interface DashboardAnalytics {
   thisMonthTotal: number;
   thisMonthCount: number;
   categoryBreakdown: CategoryBreakdownItem[];
+  incomeCategoryBreakdown: CategoryBreakdownItem[];
   dailySeries: DailyChartPoint[];
+  dailyIncomeSeries: DailyChartPoint[];
   recentTransactions: Transaction[];
 }
 
@@ -85,6 +101,72 @@ export function sumPrimaryCurrency(
   };
 }
 
+function subtractExact(a: number, b: number, currency: Currency): number {
+  return fromMinorUnits(toMinorUnits(a, currency) - toMinorUnits(b, currency), currency);
+}
+
+function buildCategoryBreakdown(
+  items: Transaction[],
+  categoryMap: Map<string, Category>,
+  primaryCurrency: Currency,
+  totalPrimary: number
+): CategoryBreakdownItem[] {
+  const byCategory = new Map<string, Transaction[]>();
+  for (const tx of items) {
+    const arr = byCategory.get(tx.categoryId) ?? [];
+    arr.push(tx);
+    byCategory.set(tx.categoryId, arr);
+  }
+
+  const breakdown: CategoryBreakdownItem[] = [];
+  for (const [catId, txs] of byCategory.entries()) {
+    const category = categoryMap.get(catId);
+    if (!category) continue;
+    const primarySum = sumPrimaryCurrency(txs, primaryCurrency);
+    const otherCurrencies = groupOtherCurrencies(txs, primaryCurrency);
+    const percentage =
+      totalPrimary > 0 ? Math.round((primarySum.total / totalPrimary) * 1000) / 10 : 0;
+    breakdown.push({
+      category,
+      totalPrimary: primarySum.total,
+      percentage,
+      count: txs.length,
+      otherCurrencies,
+    });
+  }
+
+  return breakdown.sort((a, b) => {
+    if (b.totalPrimary !== a.totalPrimary) {
+      return b.totalPrimary - a.totalPrimary;
+    }
+    return b.count - a.count;
+  });
+}
+
+function buildDailySeries(
+  dates: string[],
+  items: Transaction[],
+  primaryCurrency: Currency
+): DailyChartPoint[] {
+  const byDate = new Map<string, number[]>();
+  const countByDate = new Map<string, number>();
+
+  for (const tx of items) {
+    countByDate.set(tx.transactionDate, (countByDate.get(tx.transactionDate) ?? 0) + 1);
+    if (tx.currency === primaryCurrency) {
+      const list = byDate.get(tx.transactionDate) ?? [];
+      list.push(tx.amount);
+      byDate.set(tx.transactionDate, list);
+    }
+  }
+
+  return dates.map((date) => ({
+    date,
+    amount: sumExactAmounts(byDate.get(date) ?? [], primaryCurrency),
+    count: countByDate.get(date) ?? 0,
+  }));
+}
+
 export function computeDashboardAnalytics(
   allTransactions: Transaction[],
   categories: Category[],
@@ -93,6 +175,7 @@ export function computeDashboardAnalytics(
   customRange?: DateRange
 ): DashboardAnalytics {
   const expenses = allTransactions.filter((t) => t.type === 'expense');
+  const incomes = allTransactions.filter((t) => t.type === 'income');
 
   const periodRange = getDateRangeForPreset(preset, customRange);
   const todayRange = getDateRangeForPreset('today');
@@ -103,76 +186,63 @@ export function computeDashboardAnalytics(
     tx.transactionDate >= range.from && tx.transactionDate <= range.to;
 
   const periodExpenses = expenses.filter((t) => inRange(t, periodRange));
+  const periodIncomes = incomes.filter((t) => inRange(t, periodRange));
   const todayExpenses = expenses.filter((t) => inRange(t, todayRange));
   const last7Expenses = expenses.filter((t) => inRange(t, last7Range));
   const monthExpenses = expenses.filter((t) => inRange(t, monthRange));
 
   const periodPrimary = sumPrimaryCurrency(periodExpenses, primaryCurrency);
   const periodOtherCurrencies = groupOtherCurrencies(periodExpenses, primaryCurrency);
+
+  const periodIncomePrimary = sumPrimaryCurrency(periodIncomes, primaryCurrency);
+  const periodIncomeOtherCurrencies = groupOtherCurrencies(periodIncomes, primaryCurrency);
+
+  const periodBalance = subtractExact(
+    periodIncomePrimary.total,
+    periodPrimary.total,
+    primaryCurrency
+  );
+
+  // Net cashflow across non-primary currencies present in the selected period
+  const periodCashflowAll = summarizeCashflowByCurrency(
+    allTransactions.filter((t) => inRange(t, periodRange))
+  );
+  const periodBalanceOtherCurrencies: CurrencyAmountSummary[] = periodCashflowAll
+    .filter((item) => item.currency !== primaryCurrency)
+    .map((item) => ({
+      currency: item.currency,
+      amount: item.net,
+      count: item.incomeCount + item.expenseCount,
+    }));
+
   const todayPrimary = sumPrimaryCurrency(todayExpenses, primaryCurrency);
   const last7Primary = sumPrimaryCurrency(last7Expenses, primaryCurrency);
   const monthPrimary = sumPrimaryCurrency(monthExpenses, primaryCurrency);
 
-  // Category breakdown across period
   const categoryMap = new Map<string, Category>();
   for (const cat of categories) {
     categoryMap.set(cat.id, cat);
   }
 
-  const byCategory = new Map<string, Transaction[]>();
-  for (const tx of periodExpenses) {
-    const arr = byCategory.get(tx.categoryId) ?? [];
-    arr.push(tx);
-    byCategory.set(tx.categoryId, arr);
-  }
+  const categoryBreakdown = buildCategoryBreakdown(
+    periodExpenses,
+    categoryMap,
+    primaryCurrency,
+    periodPrimary.total
+  );
 
-  const categoryBreakdown: CategoryBreakdownItem[] = [];
-  for (const [catId, txs] of byCategory.entries()) {
-    const category = categoryMap.get(catId);
-    if (!category) continue;
-    const primarySum = sumPrimaryCurrency(txs, primaryCurrency);
-    const otherCurrencies = groupOtherCurrencies(txs, primaryCurrency);
-    const percentage =
-      periodPrimary.total > 0
-        ? Math.round((primarySum.total / periodPrimary.total) * 1000) / 10
-        : 0;
-    categoryBreakdown.push({
-      category,
-      totalPrimary: primarySum.total,
-      percentage,
-      count: txs.length,
-      otherCurrencies,
-    });
-  }
+  const incomeCategoryBreakdown = buildCategoryBreakdown(
+    periodIncomes,
+    categoryMap,
+    primaryCurrency,
+    periodIncomePrimary.total
+  );
 
-  categoryBreakdown.sort((a, b) => {
-    if (b.totalPrimary !== a.totalPrimary) {
-      return b.totalPrimary - a.totalPrimary;
-    }
-    return b.count - a.count;
-  });
-
-  // Daily chart series in primary currency
   const dates = enumerateDatesInRange(periodRange.from, periodRange.to, 62);
-  const byDate = new Map<string, number[]>();
-  const countByDate = new Map<string, number>();
+  const dailySeries = buildDailySeries(dates, periodExpenses, primaryCurrency);
+  const dailyIncomeSeries = buildDailySeries(dates, periodIncomes, primaryCurrency);
 
-  for (const tx of periodExpenses) {
-    countByDate.set(tx.transactionDate, (countByDate.get(tx.transactionDate) ?? 0) + 1);
-    if (tx.currency === primaryCurrency) {
-      const list = byDate.get(tx.transactionDate) ?? [];
-      list.push(tx.amount);
-      byDate.set(tx.transactionDate, list);
-    }
-  }
-
-  const dailySeries: DailyChartPoint[] = dates.map((date) => ({
-    date,
-    amount: sumExactAmounts(byDate.get(date) ?? [], primaryCurrency),
-    count: countByDate.get(date) ?? 0,
-  }));
-
-  const recentTransactions = [...expenses]
+  const recentTransactions = [...allTransactions]
     .sort((a, b) => {
       if (b.transactionDate !== a.transactionDate) {
         return b.transactionDate.localeCompare(a.transactionDate);
@@ -186,6 +256,11 @@ export function computeDashboardAnalytics(
     periodTotal: periodPrimary.total,
     periodCount: periodExpenses.length,
     periodOtherCurrencies,
+    periodIncome: periodIncomePrimary.total,
+    periodIncomeCount: periodIncomes.length,
+    periodIncomeOtherCurrencies,
+    periodBalance,
+    periodBalanceOtherCurrencies,
     todayTotal: todayPrimary.total,
     todayCount: todayExpenses.length,
     last7DaysTotal: last7Primary.total,
@@ -193,7 +268,9 @@ export function computeDashboardAnalytics(
     thisMonthTotal: monthPrimary.total,
     thisMonthCount: monthExpenses.length,
     categoryBreakdown,
+    incomeCategoryBreakdown,
     dailySeries,
+    dailyIncomeSeries,
     recentTransactions,
   };
 }
@@ -205,7 +282,7 @@ export function filterAndSortTransactions(
   const query = filters.search.trim().toLowerCase();
 
   const filtered = transactions.filter((tx) => {
-    if (tx.type !== 'expense') return false;
+    if (filters.type !== 'all' && tx.type !== filters.type) return false;
     if (filters.dateFrom && tx.transactionDate < filters.dateFrom) return false;
     if (filters.dateTo && tx.transactionDate > filters.dateTo) return false;
     if (filters.categoryId && tx.categoryId !== filters.categoryId) return false;
@@ -254,6 +331,36 @@ export function summarizeTransactionsByCurrency(
       currency,
       amount: sumExactAmounts(amounts, currency),
       count: amounts.length,
+    });
+  }
+  return summary;
+}
+
+export function summarizeCashflowByCurrency(
+  transactions: Transaction[]
+): CurrencyCashflowSummary[] {
+  const map = new Map<Currency, { incomes: number[]; expenses: number[] }>();
+  for (const tx of transactions) {
+    const entry = map.get(tx.currency) ?? { incomes: [], expenses: [] };
+    if (tx.type === 'income') {
+      entry.incomes.push(tx.amount);
+    } else {
+      entry.expenses.push(tx.amount);
+    }
+    map.set(tx.currency, entry);
+  }
+
+  const summary: CurrencyCashflowSummary[] = [];
+  for (const [currency, entry] of map.entries()) {
+    const income = sumExactAmounts(entry.incomes, currency);
+    const expense = sumExactAmounts(entry.expenses, currency);
+    summary.push({
+      currency,
+      income,
+      expense,
+      net: subtractExact(income, expense, currency),
+      incomeCount: entry.incomes.length,
+      expenseCount: entry.expenses.length,
     });
   }
   return summary;

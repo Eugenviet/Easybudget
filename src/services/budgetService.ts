@@ -13,6 +13,7 @@ import type {
   PaymentMethod,
   PaymentMethodType,
   Transaction,
+  TransactionType,
 } from '../types/budget';
 import { activeStorageAdapter, type BudgetStorageAdapter } from './storageAdapter';
 
@@ -24,6 +25,7 @@ function generateId(prefix: string): string {
 }
 
 export interface CreateExpenseInput {
+  type?: TransactionType;
   amount: number;
   transactionDate: string;
   categoryId: string;
@@ -83,7 +85,7 @@ export class BudgetService {
     const tx: Transaction = {
       id: generateId('tx'),
       householdId,
-      type: 'expense',
+      type: input.type ?? 'expense',
       amount: input.amount,
       currency: state.settings.primaryCurrency,
       categoryId: input.categoryId,
@@ -112,6 +114,7 @@ export class BudgetService {
       }
       return {
         ...tx,
+        type: input.type ?? tx.type,
         amount: input.amount,
         transactionDate: input.transactionDate,
         categoryId: input.categoryId,
@@ -389,7 +392,7 @@ export class CloudBudgetService {
     const tx: Transaction = {
       id: generateCloudTextId('tx'),
       householdId,
-      type: 'expense',
+      type: input.type ?? 'expense',
       amount: input.amount,
       currency: state.settings.primaryCurrency,
       categoryId: input.categoryId,
@@ -428,6 +431,7 @@ export class CloudBudgetService {
     const updatedAt = new Date().toISOString();
     try {
       const saved = await supabaseRepository.updateTransaction(householdId, input.id, {
+        type: input.type ?? target.type,
         amount: input.amount,
         transactionDate: input.transactionDate,
         categoryId: input.categoryId,

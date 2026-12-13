@@ -3,7 +3,13 @@ import { X } from 'lucide-react';
 import { resolveCategoryName, resolvePaymentMethodName } from '../i18n';
 import type { TranslationDictionary } from '../i18n/types';
 import type { UpdateExpenseInput } from '../services/budgetService';
-import type { Category, Language, PaymentMethod, Transaction } from '../types/budget';
+import type {
+  Category,
+  Language,
+  PaymentMethod,
+  Transaction,
+  TransactionType,
+} from '../types/budget';
 import { parseMoneyInput } from '../utils/money';
 
 interface ExpenseFormModalProps {
@@ -25,6 +31,7 @@ export function ExpenseFormModal({
   onSave,
   onClose,
 }: ExpenseFormModalProps) {
+  const [transactionType, setTransactionType] = useState<TransactionType>('expense');
   const [amountRaw, setAmountRaw] = useState('');
   const [date, setDate] = useState('');
   const [categoryId, setCategoryId] = useState('');
@@ -35,6 +42,7 @@ export function ExpenseFormModal({
 
   useEffect(() => {
     if (transaction) {
+      setTransactionType(transaction.type);
       setAmountRaw(String(transaction.amount));
       setDate(transaction.transactionDate);
       setCategoryId(transaction.categoryId);
@@ -81,6 +89,7 @@ export function ExpenseFormModal({
     try {
       await onSave({
         id: transaction.id,
+        type: transactionType,
         amount: parsed,
         transactionDate: date,
         categoryId,
@@ -102,7 +111,7 @@ export function ExpenseFormModal({
       <div className="w-full max-w-lg rounded-t-3xl border border-slate-200 bg-white p-6 shadow-xl sm:rounded-2xl">
         <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-4">
           <h2 id="edit-expense-title" className="text-lg font-semibold text-slate-900">
-            {dict.expenseForm.editTitle}
+            {dict.expenseForm.editTransactionTitle}
           </h2>
           <button
             type="button"
@@ -120,6 +129,36 @@ export function ExpenseFormModal({
               {error}
             </div>
           )}
+
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-slate-600">
+              {dict.expenseForm.typeLabel}
+            </label>
+            <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
+              <button
+                type="button"
+                onClick={() => setTransactionType('expense')}
+                className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  transactionType === 'expense'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {dict.transactionTypes.expense}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTransactionType('income')}
+                className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  transactionType === 'income'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {dict.transactionTypes.income}
+              </button>
+            </div>
+          </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
@@ -194,7 +233,11 @@ export function ExpenseFormModal({
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder={dict.expenseForm.descriptionPlaceholder}
+              placeholder={
+                transactionType === 'income'
+                  ? dict.expenseForm.incomeDescriptionPlaceholder
+                  : dict.expenseForm.descriptionPlaceholder
+              }
               className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition-colors focus:border-emerald-600"
             />
           </div>

@@ -1,4 +1,4 @@
-import type { Currency, PaymentMethodType, PeriodPreset } from '../types/budget';
+import type { Currency, PaymentMethodType, PeriodPreset, TransactionType } from '../types/budget';
 
 export interface TranslationDictionary {
   app: {
@@ -15,6 +15,7 @@ export interface TranslationDictionary {
     settings: string;
     quickAdd: string;
   };
+  transactionTypes: Record<TransactionType, string>;
   periods: Record<PeriodPreset, string>;
   currencies: Record<Currency, { code: Currency; label: string }>;
   paymentMethodTypes: Record<PaymentMethodType, string>;
@@ -47,6 +48,10 @@ export interface TranslationDictionary {
   dashboard: {
     title: string;
     periodTotal: string;
+    periodIncome: string;
+    periodExpense: string;
+    periodBalance: string;
+    balanceFormulaHint: string;
     todayTotal: string;
     last7DaysTotal: string;
     thisMonthTotal: string;
@@ -54,11 +59,14 @@ export interface TranslationDictionary {
     customTo: string;
     dailyChartTitle: string;
     dailyChartSubtitle: string;
+    dailyIncomeChartTitle: string;
+    dailyIncomeChartSubtitle: string;
     categoryBreakdownTitle: string;
     categoryBreakdownHint: string;
     recentTransactionsTitle: string;
     viewAllHistory: string;
     noExpensesPeriod: string;
+    noIncomePeriod: string;
     emptyStateTitle: string;
     emptyStateDescription: string;
     emptyStateAction: string;
@@ -68,9 +76,13 @@ export interface TranslationDictionary {
     tooltipDay: string;
   };
   expenseForm: {
+    typeLabel: string;
     addTitle: string;
     addSubtitle: string;
+    addIncomeTitle: string;
+    addIncomeSubtitle: string;
     editTitle: string;
+    editTransactionTitle: string;
     amountLabel: string;
     amountPlaceholder: string;
     dateLabel: string;
@@ -78,7 +90,9 @@ export interface TranslationDictionary {
     paymentMethodLabel: string;
     descriptionLabel: string;
     descriptionPlaceholder: string;
+    incomeDescriptionPlaceholder: string;
     saveButton: string;
+    saveIncomeButton: string;
     saveAndAddAnother: string;
     updateButton: string;
     noActiveCategories: string;
@@ -91,14 +105,20 @@ export interface TranslationDictionary {
     };
     toasts: {
       created: string;
+      createdIncome: string;
       updated: string;
+      updatedIncome: string;
       deleted: string;
+      deletedIncome: string;
     };
   };
   history: {
     title: string;
     subtitle: string;
     searchPlaceholder: string;
+    filterTypeAll: string;
+    filterTypeExpense: string;
+    filterTypeIncome: string;
     filterCategory: string;
     filterPaymentMethod: string;
     filterDateFrom: string;
@@ -111,6 +131,9 @@ export interface TranslationDictionary {
       'amount-asc': string;
     };
     filteredTotalLabel: string;
+    summaryIncomeLabel: string;
+    summaryExpenseLabel: string;
+    summaryBalanceLabel: string;
     filteredCountLabel: string;
     tableHeaders: {
       date: string;
@@ -211,6 +234,7 @@ export interface TranslationDictionary {
   };
   csvHeaders: {
     date: string;
+    type: string;
     amount: string;
     currency: string;
     category: string;

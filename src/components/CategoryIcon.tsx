@@ -1,5 +1,7 @@
 import {
+  Banknote,
   Bike,
+  Briefcase,
   Coffee,
   Film,
   Folder,
@@ -12,7 +14,9 @@ import {
   ShoppingBasket,
   Smartphone,
   Sparkles,
+  TrendingUp,
   Utensils,
+  Wallet,
   Wrench,
   Zap,
 } from 'lucide-react';
@@ -35,6 +39,10 @@ const ICON_MAP: Record<CategoryIconKey, typeof ShoppingBasket> = {
   smartphone: Smartphone,
   gift: Gift,
   wrench: Wrench,
+  banknote: Banknote,
+  briefcase: Briefcase,
+  'trending-up': TrendingUp,
+  wallet: Wallet,
 };
 
 export const AVAILABLE_CATEGORY_ICONS: CategoryIconKey[] = [
@@ -53,6 +61,10 @@ export const AVAILABLE_CATEGORY_ICONS: CategoryIconKey[] = [
   'smartphone',
   'gift',
   'wrench',
+  'banknote',
+  'briefcase',
+  'trending-up',
+  'wallet',
   'folder',
 ];
 

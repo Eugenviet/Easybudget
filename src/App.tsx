@@ -182,8 +182,9 @@ export default function App() {
             onCategoryClick={openCategoryInHistory}
             onEditTransaction={setEditingTransaction}
             onClearDemo={clearDemoTransactions}
-            onOpenDateInHistory={(date) => {
+            onOpenDateInHistory={(date, txType = 'all') => {
               setHistoryFilters({
+                type: txType,
                 search: '',
                 dateFrom: date,
                 dateTo: date,

@@ -63,7 +63,11 @@ export type CategoryIconKey =
   | 'coffee'
   | 'smartphone'
   | 'gift'
-  | 'wrench';
+  | 'wrench'
+  | 'banknote'
+  | 'briefcase'
+  | 'trending-up'
+  | 'wallet';
 
 export interface Category {
   id: string;
@@ -115,6 +119,7 @@ export interface HouseholdSettings {
 }
 
 export interface TransactionFilters {
+  type: 'all' | TransactionType;
   search: string;
   dateFrom: string;
   dateTo: string;

@@ -10,8 +10,9 @@ import type {
   PaymentMethod,
   Transaction,
   TransactionFilters,
+  TransactionType,
 } from '../types/budget';
-import { summarizeTransactionsByCurrency } from '../utils/analytics';
+import { summarizeCashflowByCurrency } from '../utils/analytics';
 import { formatDisplayDate } from '../utils/dates';
 import { formatMoney } from '../utils/money';
 
@@ -47,14 +48,21 @@ export function HistoryPage({
 
   const categoryMap = new Map(categories.map((c) => [c.id, c]));
   const paymentMap = new Map(paymentMethods.map((p) => [p.id, p]));
-  const totalsByCurrency = summarizeTransactionsByCurrency(transactions);
+  const cashflowByCurrency = summarizeCashflowByCurrency(transactions);
 
   const hasActiveFilters =
+    filters.type !== 'all' ||
     Boolean(filters.search) ||
     Boolean(filters.dateFrom) ||
     Boolean(filters.dateTo) ||
     Boolean(filters.categoryId) ||
     Boolean(filters.paymentMethodId);
+
+  const typeFilterOptions: Array<{ value: 'all' | TransactionType; label: string }> = [
+    { value: 'all', label: dict.history.filterTypeAll },
+    { value: 'expense', label: dict.history.filterTypeExpense },
+    { value: 'income', label: dict.history.filterTypeIncome },
+  ];
 
   return (
     <div className="space-y-5">
@@ -78,6 +86,29 @@ export function HistoryPage({
 
       {/* Filters Panel */}
       <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+        {/* Operation Type Filter Tabs */}
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
+          {typeFilterOptions.map((opt) => {
+            const isActive = filters.type === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => onFiltersChange({ ...filters, type: opt.value })}
+                className={`min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  isActive
+                    ? opt.value === 'income'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
           {/* Search */}
           <div className="relative sm:col-span-2">
@@ -165,25 +196,71 @@ export function HistoryPage({
           </div>
         </div>
 
-        {/* Sort + Filtered Summary Strip */}
+        {/* Sort + Filtered Summary Strip (Separate Income, Expense, and Net Difference) */}
         <div className="flex flex-col gap-3 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm">
             <div>
               <span className="text-slate-500">{dict.history.filteredCountLabel}: </span>
               <span className="font-semibold text-slate-900 tabular-nums">
                 {transactions.length}
               </span>
             </div>
-            <div>
-              <span className="text-slate-500">{dict.history.filteredTotalLabel}: </span>
-              <span className="font-mono-tabular font-bold text-slate-900">
-                {totalsByCurrency.length > 0
-                  ? totalsByCurrency
-                      .map((item) => formatMoney(item.amount, item.currency, language))
-                      .join(' · ')
-                  : '0'}
-              </span>
-            </div>
+
+            {cashflowByCurrency.length > 0 && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <div>
+                  <span className="text-slate-500">{dict.history.summaryIncomeLabel}: </span>
+                  <span className="font-mono-tabular font-bold text-emerald-700">
+                    {cashflowByCurrency
+                      .map(
+                        (item) =>
+                          `${item.income > 0 ? '+' : ''}${formatMoney(
+                            item.income,
+                            item.currency,
+                            language
+                          )}`
+                      )
+                      .join(' · ')}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500">{dict.history.summaryExpenseLabel}: </span>
+                  <span className="font-mono-tabular font-bold text-slate-900">
+                    {cashflowByCurrency
+                      .map(
+                        (item) =>
+                          `${item.expense > 0 ? '-' : ''}${formatMoney(
+                            item.expense,
+                            item.currency,
+                            language
+                          )}`
+                      )
+                      .join(' · ')}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500">{dict.history.summaryBalanceLabel}: </span>
+                  <span className="font-mono-tabular font-bold text-slate-900">
+                    {cashflowByCurrency.map((item, idx) => (
+                      <span
+                        key={item.currency}
+                        className={
+                          item.net > 0
+                            ? 'text-emerald-700'
+                            : item.net < 0
+                              ? 'text-red-600'
+                              : 'text-slate-900'
+                        }
+                      >
+                        {idx > 0 ? ' · ' : ''}
+                        {item.net > 0 ? '+' : ''}
+                        {formatMoney(item.net, item.currency, language)}
+                      </span>
+                    ))}
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -237,6 +314,7 @@ export function HistoryPage({
               const pm = paymentMap.get(tx.paymentMethodId);
               const catName = resolveCategoryName(cat, language);
               const pmName = resolvePaymentMethodName(pm, language);
+              const isIncome = tx.type === 'income';
 
               return (
                 <div key={tx.id} className="flex items-start justify-between gap-3 p-4">
@@ -261,6 +339,14 @@ export function HistoryPage({
                           {formatDisplayDate(tx.transactionDate, language)}
                         </span>
                         <span aria-hidden="true">·</span>
+                        <span
+                          className={
+                            isIncome ? 'font-medium text-emerald-700' : 'text-slate-600'
+                          }
+                        >
+                          {dict.transactionTypes[tx.type]}
+                        </span>
+                        <span aria-hidden="true">·</span>
                         <span>{catName}</span>
                         <span aria-hidden="true">·</span>
                         <span>{pmName}</span>
@@ -269,7 +355,12 @@ export function HistoryPage({
                   </div>
 
                   <div className="flex flex-col items-end gap-1.5 shrink-0">
-                    <span className="font-mono-tabular text-sm font-bold text-slate-900">
+                    <span
+                      className={`font-mono-tabular text-sm font-bold ${
+                        isIncome ? 'text-emerald-700' : 'text-slate-900'
+                      }`}
+                    >
+                      {isIncome ? '+' : '-'}
                       {formatMoney(tx.amount, tx.currency, language)}
                     </span>
                     <div className="flex items-center gap-1">
@@ -315,11 +406,19 @@ export function HistoryPage({
                   const pm = paymentMap.get(tx.paymentMethodId);
                   const catName = resolveCategoryName(cat, language);
                   const pmName = resolvePaymentMethodName(pm, language);
+                  const isIncome = tx.type === 'income';
 
                   return (
                     <tr key={tx.id} className="transition-colors hover:bg-slate-50/70">
                       <td className="px-5 py-3.5 text-slate-600 tabular-nums whitespace-nowrap">
-                        {formatDisplayDate(tx.transactionDate, language)}
+                        <div>{formatDisplayDate(tx.transactionDate, language)}</div>
+                        <div
+                          className={`text-[11px] font-medium ${
+                            isIncome ? 'text-emerald-700' : 'text-slate-400'
+                          }`}
+                        >
+                          {dict.transactionTypes[tx.type]}
+                        </div>
                       </td>
                       <td className="px-5 py-3.5 whitespace-nowrap">
                         <div className="inline-flex items-center gap-2">
@@ -351,7 +450,12 @@ export function HistoryPage({
                       <td className="px-5 py-3.5 text-slate-600 whitespace-nowrap">
                         {pmName}
                       </td>
-                      <td className="font-mono-tabular px-5 py-3.5 text-right font-semibold text-slate-900 whitespace-nowrap">
+                      <td
+                        className={`font-mono-tabular px-5 py-3.5 text-right font-semibold whitespace-nowrap ${
+                          isIncome ? 'text-emerald-700' : 'text-slate-900'
+                        }`}
+                      >
+                        {isIncome ? '+' : '-'}
                         {formatMoney(tx.amount, tx.currency, language)}
                       </td>
                       <td className="px-5 py-3.5 text-right whitespace-nowrap">

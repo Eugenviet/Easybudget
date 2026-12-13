@@ -1,10 +1,17 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Check, CreditCard, FolderKanban } from 'lucide-react';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { resolveCategoryName, resolvePaymentMethodName } from '../i18n';
 import type { TranslationDictionary } from '../i18n/types';
 import type { CreateExpenseInput } from '../services/budgetService';
-import type { AppSection, Category, Currency, Language, PaymentMethod } from '../types/budget';
+import type {
+  AppSection,
+  Category,
+  Currency,
+  Language,
+  PaymentMethod,
+  TransactionType,
+} from '../types/budget';
 import { parseMoneyInput } from '../utils/money';
 
 interface AddExpensePageProps {
@@ -16,6 +23,17 @@ interface AddExpensePageProps {
   dict: TranslationDictionary;
   onSaveExpense: (input: CreateExpenseInput) => Promise<boolean> | boolean | void;
   onNavigate: (section: AppSection) => void;
+}
+
+const INCOME_DEFAULT_CATEGORY_SUFFIXES = [
+  'cat_salary',
+  'cat_freelance',
+  'cat_business',
+  'cat_other_income',
+];
+
+function isDefaultIncomeCategory(categoryId: string): boolean {
+  return INCOME_DEFAULT_CATEGORY_SUFFIXES.some((suffix) => categoryId.endsWith(suffix));
 }
 
 export function AddExpensePage({
@@ -30,26 +48,59 @@ export function AddExpensePage({
 }: AddExpensePageProps) {
   const amountInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [transactionType, setTransactionType] = useState<TransactionType>('expense');
   const [amountRaw, setAmountRaw] = useState('');
   const [date, setDate] = useState(todayISO);
-  const [categoryId, setCategoryId] = useState(() => categories[0]?.id ?? '');
+  const [categoryId, setCategoryId] = useState(() => {
+    const firstExpense = categories.find((c) => !isDefaultIncomeCategory(c.id));
+    return (firstExpense ?? categories[0])?.id ?? '';
+  });
   const [paymentMethodId, setPaymentMethodId] = useState(() => paymentMethods[0]?.id ?? '');
   const [description, setDescription] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const orderedCategories = useMemo(() => {
+    if (transactionType === 'income') {
+      const incomeDefaults = categories.filter((c) => isDefaultIncomeCategory(c.id));
+      const others = categories.filter((c) => !isDefaultIncomeCategory(c.id));
+      return [...incomeDefaults, ...others];
+    }
+    const expenseDefaults = categories.filter((c) => !isDefaultIncomeCategory(c.id));
+    const incomeDefaults = categories.filter((c) => isDefaultIncomeCategory(c.id));
+    return [...expenseDefaults, ...incomeDefaults];
+  }, [categories, transactionType]);
+
   // Keep valid defaults if active lists change
   useEffect(() => {
-    if (categories.length > 0 && !categories.some((c) => c.id === categoryId)) {
-      setCategoryId(categories[0].id);
+    if (orderedCategories.length > 0 && !orderedCategories.some((c) => c.id === categoryId)) {
+      setCategoryId(orderedCategories[0].id);
     }
-  }, [categories, categoryId]);
+  }, [orderedCategories, categoryId]);
 
   useEffect(() => {
     if (paymentMethods.length > 0 && !paymentMethods.some((p) => p.id === paymentMethodId)) {
       setPaymentMethodId(paymentMethods[0].id);
     }
   }, [paymentMethods, paymentMethodId]);
+
+  const handleTypeSwitch = (nextType: TransactionType) => {
+    if (nextType === transactionType) return;
+    setTransactionType(nextType);
+    setError('');
+
+    if (nextType === 'income' && !isDefaultIncomeCategory(categoryId)) {
+      const firstIncomeCat = categories.find((c) => isDefaultIncomeCategory(c.id));
+      if (firstIncomeCat) {
+        setCategoryId(firstIncomeCat.id);
+      }
+    } else if (nextType === 'expense' && isDefaultIncomeCategory(categoryId)) {
+      const firstExpenseCat = categories.find((c) => !isDefaultIncomeCategory(c.id));
+      if (firstExpenseCat) {
+        setCategoryId(firstExpenseCat.id);
+      }
+    }
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -78,6 +129,7 @@ export function AddExpensePage({
     setIsSubmitting(true);
     try {
       const ok = await onSaveExpense({
+        type: transactionType,
         amount: parsed,
         transactionDate: date,
         categoryId,
@@ -98,20 +150,29 @@ export function AddExpensePage({
 
   const quickPresets =
     primaryCurrency === 'VND'
-      ? [50000, 100000, 200000, 500000]
+      ? transactionType === 'income'
+        ? [500000, 1000000, 5000000, 10000000]
+        : [50000, 100000, 200000, 500000]
       : primaryCurrency === 'RUB'
-        ? [500, 1000, 2000, 5000]
-        : [10, 25, 50, 100];
+        ? transactionType === 'income'
+          ? [5000, 10000, 30000, 50000]
+          : [500, 1000, 2000, 5000]
+        : transactionType === 'income'
+          ? [100, 250, 500, 1000]
+          : [10, 25, 50, 100];
 
   const cannotSave = categories.length === 0 || paymentMethods.length === 0;
+  const isIncome = transactionType === 'income';
 
   return (
     <div className="mx-auto max-w-2xl">
       <div className="mb-5">
         <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-          {dict.expenseForm.addTitle}
+          {isIncome ? dict.expenseForm.addIncomeTitle : dict.expenseForm.addTitle}
         </h2>
-        <p className="mt-1 text-sm text-slate-500">{dict.expenseForm.addSubtitle}</p>
+        <p className="mt-1 text-sm text-slate-500">
+          {isIncome ? dict.expenseForm.addIncomeSubtitle : dict.expenseForm.addSubtitle}
+        </p>
       </div>
 
       {categories.length === 0 && (
@@ -154,6 +215,37 @@ export function AddExpensePage({
             {error}
           </div>
         )}
+
+        {/* Operation Type Switcher */}
+        <div>
+          <label className="mb-2 block text-sm font-medium text-slate-700">
+            {dict.expenseForm.typeLabel}
+          </label>
+          <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
+            <button
+              type="button"
+              onClick={() => handleTypeSwitch('expense')}
+              className={`min-h-[42px] rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
+                transactionType === 'expense'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {dict.transactionTypes.expense}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleTypeSwitch('income')}
+              className={`min-h-[42px] rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
+                transactionType === 'income'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {dict.transactionTypes.income}
+            </button>
+          </div>
+        </div>
 
         {/* Amount + Date Row */}
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-12">
@@ -220,7 +312,7 @@ export function AddExpensePage({
             {dict.expenseForm.categoryLabel} *
           </label>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {categories.map((cat) => {
+            {orderedCategories.map((cat) => {
               const isSelected = cat.id === categoryId;
               return (
                 <button
@@ -287,7 +379,11 @@ export function AddExpensePage({
             type="text"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder={dict.expenseForm.descriptionPlaceholder}
+            placeholder={
+              isIncome
+                ? dict.expenseForm.incomeDescriptionPlaceholder
+                : dict.expenseForm.descriptionPlaceholder
+            }
             className="min-h-[48px] w-full rounded-xl border border-slate-200 bg-slate-50/50 px-4 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white"
           />
         </div>
@@ -300,7 +396,13 @@ export function AddExpensePage({
             className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-base font-semibold text-white transition-colors hover:bg-emerald-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-slate-300"
           >
             <Check size={18} />
-            <span>{isSubmitting ? dict.common.saving : dict.expenseForm.saveButton}</span>
+            <span>
+              {isSubmitting
+                ? dict.common.saving
+                : isIncome
+                  ? dict.expenseForm.saveIncomeButton
+                  : dict.expenseForm.saveButton}
+            </span>
           </button>
         </div>
       </form>

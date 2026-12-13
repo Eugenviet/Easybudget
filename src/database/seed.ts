@@ -142,6 +142,65 @@ export function createDefaultCategories(
     },
   ];
 
+  const defaultExpenseCategories = items.map((item) => ({
+    ...item,
+    householdId,
+    isActive: true,
+    isSystemDefault: true,
+    createdAt: now,
+  }));
+
+  return [
+    ...defaultExpenseCategories,
+    ...createDefaultIncomeCategories(householdId, scopeIdsByHousehold),
+  ];
+}
+
+export function createDefaultIncomeCategories(
+  householdId = DEFAULT_HOUSEHOLD_ID,
+  scopeIdsByHousehold = false
+): Category[] {
+  const now = new Date().toISOString();
+  const prefix = scopeIdsByHousehold ? `${householdId}_` : '';
+  const items: Array<Omit<Category, 'householdId' | 'createdAt' | 'isActive' | 'isSystemDefault'>> = [
+    {
+      id: `${prefix}cat_salary`,
+      nameRu: 'Зарплата',
+      nameVi: 'Lương',
+      nameEn: 'Salary',
+      color: '#059669',
+      icon: 'banknote',
+      sortOrder: 13,
+    },
+    {
+      id: `${prefix}cat_freelance`,
+      nameRu: 'Фриланс',
+      nameVi: 'Freelance',
+      nameEn: 'Freelance',
+      color: '#0284C7',
+      icon: 'briefcase',
+      sortOrder: 14,
+    },
+    {
+      id: `${prefix}cat_business`,
+      nameRu: 'Бизнес',
+      nameVi: 'Kinh doanh',
+      nameEn: 'Business',
+      color: '#0D9488',
+      icon: 'trending-up',
+      sortOrder: 15,
+    },
+    {
+      id: `${prefix}cat_other_income`,
+      nameRu: 'Прочие поступления',
+      nameVi: 'Thu nhập khác',
+      nameEn: 'Other Income',
+      color: '#16A34A',
+      icon: 'wallet',
+      sortOrder: 16,
+    },
+  ];
+
   return items.map((item) => ({
     ...item,
     householdId,

@@ -1,20 +1,26 @@
 import { useEffect, useState } from 'react';
 import type { TranslationDictionary } from '../i18n/types';
-import type { Currency, Language } from '../types/budget';
+import type { Currency, Language, TransactionType } from '../types/budget';
 import type { DailyChartPoint } from '../utils/analytics';
 import { formatDisplayDate, formatShortDayLabel } from '../utils/dates';
 import { formatCompactMoney, formatMoney } from '../utils/money';
 
 interface DailyExpensesChartProps {
-  series: DailyChartPoint[];
+  expenseSeries: DailyChartPoint[];
+  incomeSeries: DailyChartPoint[];
+  mode: TransactionType;
+  onModeChange: (mode: TransactionType) => void;
   currency: Currency;
   language: Language;
   dict: TranslationDictionary;
-  onSelectDate?: (date: string) => void;
+  onSelectDate?: (date: string, mode: TransactionType) => void;
 }
 
 export function DailyExpensesChart({
-  series,
+  expenseSeries,
+  incomeSeries,
+  mode,
+  onModeChange,
   currency,
   language,
   dict,
@@ -22,12 +28,14 @@ export function DailyExpensesChart({
 }: DailyExpensesChartProps) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
 
+  const series = mode === 'income' ? incomeSeries : expenseSeries;
+
   useEffect(() => {
     setActiveIndex(null);
-  }, [series.length]);
+  }, [series.length, mode]);
 
   const maxAmount = series.reduce((max, pt) => Math.max(max, pt.amount), 0);
-  const hasAnySpend = maxAmount > 0;
+  const hasAnyAmount = maxAmount > 0;
 
   const activePoint =
     activeIndex !== null && series[activeIndex] ? series[activeIndex] : null;
@@ -36,50 +44,86 @@ export function DailyExpensesChart({
   const labelStep =
     series.length <= 8 ? 1 : series.length <= 16 ? 2 : series.length <= 32 ? 5 : 7;
 
+  const isIncome = mode === 'income';
+
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h3 className="text-base font-semibold text-slate-900">
-            {dict.dashboard.dailyChartTitle}
+            {isIncome ? dict.dashboard.dailyIncomeChartTitle : dict.dashboard.dailyChartTitle}
           </h3>
           <p className="mt-0.5 text-xs text-slate-500">
-            {dict.dashboard.dailyChartSubtitle}
+            {isIncome
+              ? dict.dashboard.dailyIncomeChartSubtitle
+              : dict.dashboard.dailyChartSubtitle}
           </p>
         </div>
 
-        {/* Interactive readout for hovered/tapped bar */}
-        <div className="min-h-[24px] text-left sm:text-right">
-          {activePoint ? (
-            <div className="inline-flex items-center gap-2 text-xs">
-              <span className="text-slate-500">
-                {formatDisplayDate(activePoint.date, language)}
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-col sm:items-end">
+          <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+            <button
+              type="button"
+              onClick={() => onModeChange('expense')}
+              className={`min-h-[30px] rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                mode === 'expense'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {dict.transactionTypes.expense}
+            </button>
+            <button
+              type="button"
+              onClick={() => onModeChange('income')}
+              className={`min-h-[30px] rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                mode === 'income'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {dict.transactionTypes.income}
+            </button>
+          </div>
+
+          {/* Interactive readout for hovered/tapped bar */}
+          <div className="min-h-[20px] text-left sm:text-right">
+            {activePoint ? (
+              <div className="inline-flex items-center gap-2 text-xs">
+                <span className="text-slate-500">
+                  {formatDisplayDate(activePoint.date, language)}
+                </span>
+                <span className="text-slate-300" aria-hidden="true">
+                  ·
+                </span>
+                <span
+                  className={`font-mono-tabular font-semibold ${
+                    isIncome ? 'text-emerald-700' : 'text-slate-900'
+                  }`}
+                >
+                  {isIncome ? '+' : '-'}
+                  {formatMoney(activePoint.amount, currency, language)}
+                </span>
+                <span className="text-slate-400 tabular-nums">
+                  ({activePoint.count} {dict.common.operationsCount})
+                </span>
+              </div>
+            ) : (
+              <span className="text-xs text-slate-400 tabular-nums">
+                {series.length > 0 &&
+                  `${formatShortDayLabel(series[0].date, language)} – ${formatShortDayLabel(
+                    series[series.length - 1].date,
+                    language
+                  )}`}
               </span>
-              <span className="text-slate-300" aria-hidden="true">
-                ·
-              </span>
-              <span className="font-mono-tabular font-semibold text-slate-900">
-                {formatMoney(activePoint.amount, currency, language)}
-              </span>
-              <span className="text-slate-400 tabular-nums">
-                ({activePoint.count} {dict.common.operationsCount})
-              </span>
-            </div>
-          ) : (
-            <span className="text-xs text-slate-400 tabular-nums">
-              {series.length > 0 &&
-                `${formatShortDayLabel(series[0].date, language)} – ${formatShortDayLabel(
-                  series[series.length - 1].date,
-                  language
-                )}`}
-            </span>
-          )}
+            )}
+          </div>
         </div>
       </div>
 
-      {!hasAnySpend ? (
+      {!hasAnyAmount ? (
         <div className="mt-6 flex h-48 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 text-center text-sm text-slate-500">
-          {dict.dashboard.noExpensesPeriod}
+          {isIncome ? dict.dashboard.noIncomePeriod : dict.dashboard.noExpensesPeriod}
         </div>
       ) : (
         <div className="mt-6">
@@ -104,7 +148,9 @@ export function DailyExpensesChart({
             <div className="relative z-10 flex h-full w-full items-end gap-1 pl-10 sm:gap-1.5 sm:pl-12">
               {series.map((point, index) => {
                 const heightPct =
-                  maxAmount > 0 ? Math.max((point.amount / maxAmount) * 100, point.amount > 0 ? 4 : 0) : 0;
+                  maxAmount > 0
+                    ? Math.max((point.amount / maxAmount) * 100, point.amount > 0 ? 4 : 0)
+                    : 0;
                 const isSelected = activeIndex === index;
 
                 return (
@@ -116,7 +162,7 @@ export function DailyExpensesChart({
                     onClick={() => {
                       setActiveIndex(index);
                       if (onSelectDate && point.amount > 0) {
-                        onSelectDate(point.date);
+                        onSelectDate(point.date, mode);
                       }
                     }}
                     className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end focus:outline-none"
@@ -132,7 +178,9 @@ export function DailyExpensesChart({
                           ? 'h-[2px] bg-slate-200'
                           : isSelected
                             ? 'bg-slate-900'
-                            : 'bg-emerald-600/85 group-hover:bg-emerald-600'
+                            : isIncome
+                              ? 'bg-emerald-600/85 group-hover:bg-emerald-600'
+                              : 'bg-slate-700/80 group-hover:bg-slate-900'
                       }`}
                       style={point.amount > 0 ? { height: `${heightPct}%` } : undefined}
                     />

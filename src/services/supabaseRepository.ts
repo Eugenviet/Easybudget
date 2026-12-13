@@ -402,6 +402,7 @@ export class SupabaseBudgetRepository {
     householdId: string,
     transactionId: string,
     patch: Partial<{
+      type: Transaction['type'];
       amount: number;
       transactionDate: string;
       categoryId: string;
@@ -415,6 +416,7 @@ export class SupabaseBudgetRepository {
     const dbPatch: Partial<TransactionRow> = {
       updated_at: patch.updatedAt ?? new Date().toISOString(),
     };
+    if (patch.type !== undefined) dbPatch.type = patch.type;
     if (patch.amount !== undefined) dbPatch.amount = patch.amount;
     if (patch.transactionDate !== undefined) dbPatch.transaction_date = patch.transactionDate;
     if (patch.categoryId !== undefined) dbPatch.category_id = patch.categoryId;

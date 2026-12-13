@@ -1,4 +1,4 @@
-import type { Category, Language, PaymentMethod, Transaction } from '../types/budget';
+import type { Category, Language, PaymentMethod, Transaction, TransactionType } from '../types/budget';
 import { formatDisplayDate } from './dates';
 
 function escapeCsvCell(value: string | number): string {
@@ -11,6 +11,7 @@ function escapeCsvCell(value: string | number): string {
 
 export interface CsvExportHeaders {
   date: string;
+  type: string;
   amount: string;
   currency: string;
   category: string;
@@ -24,6 +25,7 @@ export function exportTransactionsToCsv(
   paymentMethods: PaymentMethod[],
   language: Language,
   headers: CsvExportHeaders,
+  typeLabels: Record<TransactionType, string>,
   resolveCategoryName: (cat: Category | undefined, lang: Language) => string,
   resolvePaymentName: (pm: PaymentMethod | undefined, lang: Language) => string
 ): void {
@@ -32,6 +34,7 @@ export function exportTransactionsToCsv(
 
   const headerRow = [
     headers.date,
+    headers.type,
     headers.amount,
     headers.currency,
     headers.category,
@@ -44,9 +47,11 @@ export function exportTransactionsToCsv(
   const rows = transactions.map((tx) => {
     const categoryName = resolveCategoryName(catMap.get(tx.categoryId), language);
     const paymentName = resolvePaymentName(pmMap.get(tx.paymentMethodId), language);
+    const typeLabel = typeLabels[tx.type] ?? tx.type;
 
     return [
       formatDisplayDate(tx.transactionDate, language),
+      typeLabel,
       tx.amount,
       tx.currency,
       categoryName,
@@ -65,7 +70,7 @@ export function exportTransactionsToCsv(
   const link = document.createElement('a');
   const dateStamp = new Date().toISOString().slice(0, 10);
   link.href = url;
-  link.setAttribute('download', `easybudget_expenses_${dateStamp}.csv`);
+  link.setAttribute('download', `easybudget_transactions_${dateStamp}.csv`);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

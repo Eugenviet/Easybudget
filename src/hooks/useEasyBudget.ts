@@ -35,6 +35,7 @@ import type {
   ToastMessage,
   Transaction,
   TransactionFilters,
+  TransactionType,
 } from '../types/budget';
 import { computeDashboardAnalytics, filterAndSortTransactions } from '../utils/analytics';
 import { exportTransactionsToCsv } from '../utils/csvExport';
@@ -83,6 +84,7 @@ export function useEasyBudget() {
 
   // History filters state
   const [historyFilters, setHistoryFilters] = useState<TransactionFilters>({
+    type: 'all',
     search: '',
     dateFrom: '',
     dateTo: '',
@@ -367,39 +369,53 @@ export function useEasyBudget() {
 
   const addExpense = useCallback(
     async (input: CreateExpenseInput): Promise<boolean> => {
+      const txType = input.type ?? 'expense';
       return runCloudMutation(
         'tx:add',
         (current) => cloudBudgetService.addExpense(current, input),
-        () => dict.expenseForm.toasts.created
+        () =>
+          txType === 'income'
+            ? dict.expenseForm.toasts.createdIncome
+            : dict.expenseForm.toasts.created
       );
     },
-    [dict.expenseForm.toasts.created, runCloudMutation]
+    [dict.expenseForm.toasts.created, dict.expenseForm.toasts.createdIncome, runCloudMutation]
   );
 
   const updateExpense = useCallback(
     async (input: UpdateExpenseInput): Promise<boolean> => {
+      const target = dbRef.current?.transactions.find((t) => t.id === input.id);
+      const txType = input.type ?? target?.type ?? 'expense';
       const ok = await runCloudMutation(
         `tx:update:${input.id}`,
         (current) => cloudBudgetService.updateExpense(current, input),
-        () => dict.expenseForm.toasts.updated
+        () =>
+          txType === 'income'
+            ? dict.expenseForm.toasts.updatedIncome
+            : dict.expenseForm.toasts.updated
       );
       if (ok) {
         setEditingTransaction(null);
       }
       return ok;
     },
-    [dict.expenseForm.toasts.updated, runCloudMutation]
+    [dict.expenseForm.toasts.updated, dict.expenseForm.toasts.updatedIncome, runCloudMutation]
   );
 
   const deleteExpense = useCallback(
     async (transactionId: string): Promise<boolean> => {
+      const target = dbRef.current?.transactions.find((t) => t.id === transactionId);
+      const txType = target?.type ?? 'expense';
       return runCloudMutation(
         `tx:delete:${transactionId}`,
         (current) => cloudBudgetService.deleteExpense(current, transactionId),
-        () => dict.expenseForm.toasts.deleted
+        () =>
+          txType === 'income'
+            ? dict.expenseForm.toasts.deletedIncome
+            : dict.expenseForm.toasts.deleted
       );
     },
-    [dict.expenseForm.toasts.deleted, runCloudMutation]
+    [dict.expenseForm.toasts.deleted, dict.expenseForm.toasts.deletedIncome, runCloudMutation]
   );
 
   const addCategory = useCallback(
@@ -534,8 +550,9 @@ export function useEasyBudget() {
   );
 
   const openCategoryInHistory = useCallback(
-    (categoryId: string, range?: DateRange) => {
+    (categoryId: string, range?: DateRange, txType: 'all' | TransactionType = 'all') => {
       setHistoryFilters({
+        type: txType,
         search: '',
         dateFrom: range?.from ?? '',
         dateTo: range?.to ?? '',
@@ -550,6 +567,7 @@ export function useEasyBudget() {
 
   const resetHistoryFilters = useCallback(() => {
     setHistoryFilters({
+      type: 'all',
       search: '',
       dateFrom: '',
       dateTo: '',
@@ -571,6 +589,7 @@ export function useEasyBudget() {
         db?.paymentMethods ?? [],
         language,
         dict.csvHeaders,
+        dict.transactionTypes,
         resolveCategoryName,
         resolvePaymentMethodName
       );
@@ -582,6 +601,7 @@ export function useEasyBudget() {
       dict.csvHeaders,
       dict.history.csvExportedToast,
       dict.history.nothingToExportToast,
+      dict.transactionTypes,
       language,
       pushToast,
     ]

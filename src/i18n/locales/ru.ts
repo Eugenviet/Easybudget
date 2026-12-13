@@ -60,6 +60,8 @@ export const ru: TranslationDictionary = {
     unknownPaymentMethod: 'Способ оплаты',
     cashDefaultName: 'Наличные',
     demoTag: 'Пример',
+    saving: 'Сохранение...',
+    operationFailed: 'Не удалось сохранить изменения',
   },
   dashboard: {
     title: 'Дашборд',
@@ -215,9 +217,13 @@ export const ru: TranslationDictionary = {
     exportSectionDesc:
       'Выгрузка всех расходов в CSV-файл с поддержкой Excel, кириллицы и вьетнамских символов.',
     exportAllCsvButton: 'Экспортировать все расходы в CSV',
-    storageSectionTitle: 'Хранение данных (локальный прототип)',
+    storageSectionTitle: 'Хранение данных',
     storageLocalNotice:
-      'Сейчас данные сохраняются локально в браузере (localStorage) через изолированный слой хранения. Архитектура и SQL-схема подготовлены для подключения Cloudflare Workers и D1.',
+      'Локальный режим (localStorage). Переменные окружения Supabase не настроены.',
+    storageCloudNotice:
+      'Данные синхронизируются с облачной базой Supabase и изолированы по вашему семейному кабинету (RLS).',
+    accountSectionTitle: 'Учётная запись',
+    accountEmailLabel: 'Текущий аккаунт',
     clearDemoAction: 'Очистить примеры операций',
     loadDemoAction: 'Загрузить примеры операций',
     toasts: {
@@ -227,6 +233,7 @@ export const ru: TranslationDictionary = {
       memberAdded: 'Участник добавлен',
       demoCleared: 'Примеры расходов удалены',
       demoRestored: 'Примеры расходов загружены',
+      signedOut: 'Вы вышли из аккаунта',
     },
   },
   csvHeaders: {
@@ -237,4 +244,43 @@ export const ru: TranslationDictionary = {
     paymentMethod: 'Способ оплаты',
     description: 'Описание',
   },
+  auth: {
+    signInTab: 'Вход',
+    signUpTab: 'Регистрация',
+    signInTitle: 'Вход в EasyBudget',
+    signUpTitle: 'Создание аккаунта',
+    subtitle: 'Учёт личных и семейных расходов с синхронизацией в облаке',
+    displayNameLabel: 'Имя',
+    displayNamePlaceholder: 'Например: Евгений',
+    emailLabel: 'Email',
+    emailPlaceholder: 'name@example.com',
+    passwordLabel: 'Пароль',
+    passwordPlaceholder: 'Минимум 6 символов',
+    signInButton: 'Войти',
+    signUpButton: 'Зарегистрироваться',
+    signingIn: 'Выполняется вход...',
+    signingUp: 'Создание аккаунта...',
+    emailConfirmationTitle: 'Подтвердите email',
+    emailConfirmationMessage:
+      'Мы отправили письмо со ссылкой для подтверждения на указанный адрес. После подтверждения войдите в аккаунт — семейный кабинет создастся автоматически.',
+    backToSignIn: 'Перейти ко входу',
+    signOutButton: 'Выйти',
+    sessionRestoring: 'Восстановление сессии...',
+    notConfiguredNotice:
+      'Переменные окружения Supabase не настроены. Проверьте VITE_SUPABASE_URL и VITE_SUPABASE_PUBLISHABLE_KEY.',
+    bootstrapErrorTitle: 'Ошибка загрузки семейного кабинета',
+    retryButton: 'Повторить',
+    rlsErrorHint:
+      'Обнаружено ограничение политики безопасности (RLS / 42501). Проверьте политики доступа для данной таблицы.',
+    errors: {
+      invalidEmail: 'Введите корректный адрес электронной почты',
+      passwordTooShort: 'Пароль должен содержать минимум 6 символов',
+      invalidCredentials: 'Неверный email или пароль',
+      emailNotConfirmed: 'Email ещё не подтверждён. Проверьте почту и перейдите по ссылке из письма.',
+      userAlreadyRegistered: 'Пользователь с таким email уже зарегистрирован',
+      genericAuthError: 'Не удалось выполнить авторизацию. Попробуйте ещё раз.',
+      bootstrapFailed: 'Не удалось инициализировать семейный кабинет',
+    },
+  },
 };
+

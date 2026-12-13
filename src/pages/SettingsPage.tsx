@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { ChevronRight, CreditCard, Database, Download, FolderKanban, Trash2, Users } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { ChevronRight, CreditCard, Database, Download, FolderKanban, LogOut, Trash2, Users } from 'lucide-react';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import type { TranslationDictionary } from '../i18n/types';
 import type {
@@ -16,15 +16,18 @@ interface SettingsPageProps {
   familyMembers: FamilyMember[];
   hasDemoTransactions: boolean;
   totalTransactionsCount: number;
+  userEmail?: string;
+  isCloudMode?: boolean;
   dict: TranslationDictionary;
-  onLanguageChange: (lang: Language) => void;
-  onCurrencyChange: (currency: Currency) => void;
-  onHouseholdNameSave: (name: string) => void;
-  onAddFamilyMember: (name: string) => void;
+  onLanguageChange: (lang: Language) => Promise<boolean> | boolean | void;
+  onCurrencyChange: (currency: Currency) => Promise<boolean> | boolean | void;
+  onHouseholdNameSave: (name: string) => Promise<boolean> | boolean | void;
+  onAddFamilyMember: (name: string) => Promise<boolean> | boolean | void;
   onNavigate: (section: AppSection) => void;
   onExportAllCsv: () => void;
   onClearDemo: () => void;
   onRestoreDemo: () => void;
+  onSignOut?: () => void;
 }
 
 const CURRENCIES: Currency[] = ['VND', 'RUB', 'USD', 'EUR'];
@@ -36,6 +39,8 @@ export function SettingsPage({
   familyMembers,
   hasDemoTransactions,
   totalTransactionsCount,
+  userEmail,
+  isCloudMode = false,
   dict,
   onLanguageChange,
   onCurrencyChange,
@@ -45,20 +50,40 @@ export function SettingsPage({
   onExportAllCsv,
   onClearDemo,
   onRestoreDemo,
+  onSignOut,
 }: SettingsPageProps) {
   const [cabinetName, setCabinetName] = useState(householdName);
   const [memberName, setMemberName] = useState('');
+  const [isSavingCabinet, setIsSavingCabinet] = useState(false);
+  const [isAddingMember, setIsAddingMember] = useState(false);
 
-  const handleSaveCabinet = (e: FormEvent) => {
+  useEffect(() => {
+    setCabinetName(householdName);
+  }, [householdName]);
+
+  const handleSaveCabinet = async (e: FormEvent) => {
     e.preventDefault();
-    onHouseholdNameSave(cabinetName);
+    if (isSavingCabinet) return;
+    setIsSavingCabinet(true);
+    try {
+      await onHouseholdNameSave(cabinetName);
+    } finally {
+      setIsSavingCabinet(false);
+    }
   };
 
-  const handleAddMember = (e: FormEvent) => {
+  const handleAddMember = async (e: FormEvent) => {
     e.preventDefault();
-    if (!memberName.trim()) return;
-    onAddFamilyMember(memberName);
-    setMemberName('');
+    if (isAddingMember || !memberName.trim()) return;
+    setIsAddingMember(true);
+    try {
+      const ok = await onAddFamilyMember(memberName);
+      if (ok !== false) {
+        setMemberName('');
+      }
+    } finally {
+      setIsAddingMember(false);
+    }
   };
 
   return (
@@ -140,9 +165,10 @@ export function SettingsPage({
           <div className="sm:self-end">
             <button
               type="submit"
-              className="min-h-[44px] w-full rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 whitespace-nowrap sm:w-auto"
+              disabled={isSavingCabinet}
+              className="min-h-[44px] w-full rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-400 whitespace-nowrap sm:w-auto"
             >
-              {dict.settingsPage.householdSaveButton}
+              {isSavingCabinet ? dict.common.saving : dict.settingsPage.householdSaveButton}
             </button>
           </div>
         </form>
@@ -175,9 +201,10 @@ export function SettingsPage({
             />
             <button
               type="submit"
-              className="min-h-[42px] rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+              disabled={isAddingMember}
+              className="min-h-[42px] rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap"
             >
-              {dict.settingsPage.addMemberButton}
+              {isAddingMember ? dict.common.saving : dict.settingsPage.addMemberButton}
             </button>
           </form>
         </div>
@@ -253,33 +280,61 @@ export function SettingsPage({
               </h3>
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-              {dict.settingsPage.storageLocalNotice}
+              {isCloudMode
+                ? dict.settingsPage.storageCloudNotice
+                : dict.settingsPage.storageLocalNotice}
             </p>
           </div>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {hasDemoTransactions ? (
-              <button
-                type="button"
-                onClick={onClearDemo}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100"
-              >
-                <Trash2 size={14} />
-                <span>{dict.settingsPage.clearDemoAction}</span>
-              </button>
-            ) : (
-              totalTransactionsCount === 0 && (
+          {!isCloudMode && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {hasDemoTransactions ? (
                 <button
                   type="button"
-                  onClick={onRestoreDemo}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                  onClick={onClearDemo}
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100"
                 >
-                  <span>{dict.settingsPage.loadDemoAction}</span>
+                  <Trash2 size={14} />
+                  <span>{dict.settingsPage.clearDemoAction}</span>
                 </button>
-              )
-            )}
-          </div>
+              ) : (
+                totalTransactionsCount === 0 && (
+                  <button
+                    type="button"
+                    onClick={onRestoreDemo}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                  >
+                    <span>{dict.settingsPage.loadDemoAction}</span>
+                  </button>
+                )
+              )}
+            </div>
+          )}
         </section>
       </div>
+
+      {/* Account & Sign Out */}
+      {isCloudMode && userEmail && onSignOut && (
+        <section className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center sm:p-6">
+          <div className="min-w-0">
+            <h3 className="text-base font-semibold text-slate-900">
+              {dict.settingsPage.accountSectionTitle}
+            </h3>
+            <p className="mt-1 truncate text-sm text-slate-500">
+              {dict.settingsPage.accountEmailLabel}:{' '}
+              <span className="font-medium text-slate-800">{userEmail}</span>
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0"
+          >
+            <LogOut size={16} />
+            <span>{dict.auth.signOutButton}</span>
+          </button>
+        </section>
+      )}
     </div>
   );
 }

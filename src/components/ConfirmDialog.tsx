@@ -6,7 +6,9 @@ interface ConfirmDialogProps {
   message: string;
   confirmLabel: string;
   cancelLabel: string;
-  onConfirm: () => void;
+  isConfirming?: boolean;
+  loadingLabel?: string;
+  onConfirm: () => void | Promise<void>;
   onCancel: () => void;
 }
 
@@ -16,6 +18,8 @@ export function ConfirmDialog({
   message,
   confirmLabel,
   cancelLabel,
+  isConfirming = false,
+  loadingLabel,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -44,17 +48,19 @@ export function ConfirmDialog({
         <div className="mt-6 flex items-center justify-end gap-2">
           <button
             type="button"
+            disabled={isConfirming}
             onClick={onCancel}
-            className="min-h-[44px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0"
+            className="min-h-[44px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap shrink-0"
           >
             {cancelLabel}
           </button>
           <button
             type="button"
+            disabled={isConfirming}
             onClick={onConfirm}
-            className="min-h-[44px] rounded-xl bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-700 whitespace-nowrap shrink-0"
+            className="min-h-[44px] rounded-xl bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-red-400 whitespace-nowrap shrink-0"
           >
-            {confirmLabel}
+            {isConfirming ? loadingLabel ?? confirmLabel : confirmLabel}
           </button>
         </div>
       </div>

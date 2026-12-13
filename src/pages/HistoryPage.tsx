@@ -25,7 +25,7 @@ interface HistoryPageProps {
   onFiltersChange: (next: TransactionFilters) => void;
   onResetFilters: () => void;
   onEditTransaction: (tx: Transaction) => void;
-  onDeleteTransaction: (id: string) => void;
+  onDeleteTransaction: (id: string) => Promise<boolean> | boolean | void;
   onExportCsv: (rows: Transaction[]) => void;
 }
 
@@ -43,6 +43,7 @@ export function HistoryPage({
   onExportCsv,
 }: HistoryPageProps) {
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const categoryMap = new Map(categories.map((c) => [c.id, c]));
   const paymentMap = new Map(paymentMethods.map((p) => [p.id, p]));
@@ -388,11 +389,21 @@ export function HistoryPage({
         message={dict.history.deleteConfirmMessage}
         confirmLabel={dict.common.delete}
         cancelLabel={dict.common.cancel}
-        onCancel={() => setDeleteTargetId(null)}
-        onConfirm={() => {
-          if (deleteTargetId) {
-            onDeleteTransaction(deleteTargetId);
-            setDeleteTargetId(null);
+        isConfirming={isDeleting}
+        loadingLabel={dict.common.saving}
+        onCancel={() => {
+          if (!isDeleting) setDeleteTargetId(null);
+        }}
+        onConfirm={async () => {
+          if (!deleteTargetId || isDeleting) return;
+          setIsDeleting(true);
+          try {
+            const ok = await onDeleteTransaction(deleteTargetId);
+            if (ok !== false) {
+              setDeleteTargetId(null);
+            }
+          } finally {
+            setIsDeleting(false);
           }
         }}
       />

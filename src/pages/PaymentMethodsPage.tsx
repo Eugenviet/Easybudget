@@ -9,9 +9,9 @@ interface PaymentMethodsPageProps {
   paymentMethods: PaymentMethod[];
   language: Language;
   dict: TranslationDictionary;
-  onAdd: (input: PaymentMethodInput) => void;
-  onUpdate: (id: string, input: PaymentMethodInput) => void;
-  onToggleActive: (pm: PaymentMethod) => void;
+  onAdd: (input: PaymentMethodInput) => Promise<boolean> | boolean | void;
+  onUpdate: (id: string, input: PaymentMethodInput) => Promise<boolean> | boolean | void;
+  onToggleActive: (pm: PaymentMethod) => Promise<void> | void;
   onNavigate: (section: AppSection) => void;
 }
 
@@ -46,6 +46,7 @@ export function PaymentMethodsPage({
   const [name, setName] = useState('');
   const [type, setType] = useState<PaymentMethodType>('bank');
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const openAdd = () => {
     setEditing(null);
@@ -63,18 +64,25 @@ export function PaymentMethodsPage({
     setModalOpen(true);
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!name.trim()) {
       setError(dict.paymentMethodsPage.errors.requiredName);
       return;
     }
-    if (editing) {
-      onUpdate(editing.id, { name: name.trim(), type });
-    } else {
-      onAdd({ name: name.trim(), type });
+
+    setIsSubmitting(true);
+    try {
+      const ok = editing
+        ? await onUpdate(editing.id, { name: name.trim(), type })
+        : await onAdd({ name: name.trim(), type });
+      if (ok !== false) {
+        setModalOpen(false);
+      }
+    } finally {
+      setIsSubmitting(false);
     }
-    setModalOpen(false);
   };
 
   return (
@@ -237,9 +245,10 @@ export function PaymentMethodsPage({
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[44px] rounded-xl bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                  disabled={isSubmitting}
+                  className="min-h-[44px] rounded-xl bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300"
                 >
-                  {dict.common.save}
+                  {isSubmitting ? dict.common.saving : dict.common.save}
                 </button>
               </div>
             </form>

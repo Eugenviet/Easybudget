@@ -41,6 +41,8 @@ export interface TranslationDictionary {
     unknownPaymentMethod: string;
     cashDefaultName: string;
     demoTag: string;
+    saving: string;
+    operationFailed: string;
   };
   dashboard: {
     title: string;
@@ -192,6 +194,9 @@ export interface TranslationDictionary {
     exportAllCsvButton: string;
     storageSectionTitle: string;
     storageLocalNotice: string;
+    storageCloudNotice: string;
+    accountSectionTitle: string;
+    accountEmailLabel: string;
     clearDemoAction: string;
     loadDemoAction: string;
     toasts: {
@@ -201,6 +206,7 @@ export interface TranslationDictionary {
       memberAdded: string;
       demoCleared: string;
       demoRestored: string;
+      signedOut: string;
     };
   };
   csvHeaders: {
@@ -211,4 +217,40 @@ export interface TranslationDictionary {
     paymentMethod: string;
     description: string;
   };
+  auth: {
+    signInTab: string;
+    signUpTab: string;
+    signInTitle: string;
+    signUpTitle: string;
+    subtitle: string;
+    displayNameLabel: string;
+    displayNamePlaceholder: string;
+    emailLabel: string;
+    emailPlaceholder: string;
+    passwordLabel: string;
+    passwordPlaceholder: string;
+    signInButton: string;
+    signUpButton: string;
+    signingIn: string;
+    signingUp: string;
+    emailConfirmationTitle: string;
+    emailConfirmationMessage: string;
+    backToSignIn: string;
+    signOutButton: string;
+    sessionRestoring: string;
+    notConfiguredNotice: string;
+    bootstrapErrorTitle: string;
+    retryButton: string;
+    rlsErrorHint: string;
+    errors: {
+      invalidEmail: string;
+      passwordTooShort: string;
+      invalidCredentials: string;
+      emailNotConfirmed: string;
+      userAlreadyRegistered: string;
+      genericAuthError: string;
+      bootstrapFailed: string;
+    };
+  };
 }
+

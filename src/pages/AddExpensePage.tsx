@@ -14,7 +14,7 @@ interface AddExpensePageProps {
   todayISO: string;
   language: Language;
   dict: TranslationDictionary;
-  onSaveExpense: (input: CreateExpenseInput) => void;
+  onSaveExpense: (input: CreateExpenseInput) => Promise<boolean> | boolean | void;
   onNavigate: (section: AppSection) => void;
 }
 
@@ -36,6 +36,7 @@ export function AddExpensePage({
   const [paymentMethodId, setPaymentMethodId] = useState(() => paymentMethods[0]?.id ?? '');
   const [description, setDescription] = useState('');
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Keep valid defaults if active lists change
   useEffect(() => {
@@ -50,8 +51,9 @@ export function AddExpensePage({
     }
   }, [paymentMethods, paymentMethodId]);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setError('');
 
     const parsed = parseMoneyInput(amountRaw, primaryCurrency);
@@ -73,18 +75,25 @@ export function AddExpensePage({
       return;
     }
 
-    onSaveExpense({
-      amount: parsed,
-      transactionDate: date,
-      categoryId,
-      paymentMethodId,
-      description,
-    });
+    setIsSubmitting(true);
+    try {
+      const ok = await onSaveExpense({
+        amount: parsed,
+        transactionDate: date,
+        categoryId,
+        paymentMethodId,
+        description,
+      });
 
-    // Reset amount and description immediately for fast consecutive entries
-    setAmountRaw('');
-    setDescription('');
-    amountInputRef.current?.focus();
+      if (ok !== false) {
+        // Reset amount and description only after confirmed save
+        setAmountRaw('');
+        setDescription('');
+        amountInputRef.current?.focus();
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const quickPresets =
@@ -287,11 +296,11 @@ export function AddExpensePage({
         <div className="pt-1">
           <button
             type="submit"
-            disabled={cannotSave}
+            disabled={cannotSave || isSubmitting}
             className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-base font-semibold text-white transition-colors hover:bg-emerald-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-slate-300"
           >
             <Check size={18} />
-            <span>{dict.expenseForm.saveButton}</span>
+            <span>{isSubmitting ? dict.common.saving : dict.expenseForm.saveButton}</span>
           </button>
         </div>
       </form>

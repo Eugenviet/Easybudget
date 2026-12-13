@@ -14,9 +14,9 @@ interface CategoriesPageProps {
   categories: Category[];
   language: Language;
   dict: TranslationDictionary;
-  onAddCategory: (input: CategoryInput) => void;
-  onUpdateCategory: (id: string, input: CategoryInput) => void;
-  onToggleActive: (category: Category) => void;
+  onAddCategory: (input: CategoryInput) => Promise<boolean> | boolean | void;
+  onUpdateCategory: (id: string, input: CategoryInput) => Promise<boolean> | boolean | void;
+  onToggleActive: (category: Category) => Promise<void> | void;
   onNavigate: (section: AppSection) => void;
 }
 
@@ -37,6 +37,7 @@ export function CategoriesPage({
   const [color, setColor] = useState(AVAILABLE_CATEGORY_COLORS[0]);
   const [icon, setIcon] = useState<CategoryIconKey>('shopping-basket');
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const openAdd = () => {
     setEditing(null);
@@ -60,8 +61,9 @@ export function CategoriesPage({
     setModalOpen(true);
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!nameRu.trim() && !nameVi.trim() && !nameEn.trim()) {
       setError(dict.categoriesPage.errors.atLeastOneName);
       return;
@@ -75,12 +77,17 @@ export function CategoriesPage({
       icon,
     };
 
-    if (editing) {
-      onUpdateCategory(editing.id, input);
-    } else {
-      onAddCategory(input);
+    setIsSubmitting(true);
+    try {
+      const ok = editing
+        ? await onUpdateCategory(editing.id, input)
+        : await onAddCategory(input);
+      if (ok !== false) {
+        setModalOpen(false);
+      }
+    } finally {
+      setIsSubmitting(false);
     }
-    setModalOpen(false);
   };
 
   return (
@@ -320,9 +327,10 @@ export function CategoriesPage({
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[44px] rounded-xl bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                  disabled={isSubmitting}
+                  className="min-h-[44px] rounded-xl bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300"
                 >
-                  {dict.common.save}
+                  {isSubmitting ? dict.common.saving : dict.common.save}
                 </button>
               </div>
             </form>

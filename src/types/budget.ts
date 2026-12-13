@@ -139,3 +139,32 @@ export interface ToastMessage {
   kind: 'success' | 'error' | 'info';
   text: string;
 }
+
+export type HouseholdRole = 'owner' | 'admin' | 'member';
+
+export interface Profile {
+  id: string; // UUID matching auth.users.id
+  email: string;
+  displayName: string;
+  createdAt: string;
+}
+
+export interface HouseholdUser {
+  householdId: string; // TEXT
+  userId: string; // UUID
+  role: HouseholdRole;
+  createdAt: string;
+}
+
+export type AuthStatus = 'loading' | 'unauthenticated' | 'authenticated';
+
+export interface LocalMigrationSummary {
+  hasLocalData: boolean;
+  nonDemoTransactionsCount: number;
+  demoTransactionsCount: number;
+  customCategoriesCount: number;
+  customPaymentMethodsCount: number;
+  localPrimaryCurrency: Currency;
+  localLanguage: Language;
+}
+

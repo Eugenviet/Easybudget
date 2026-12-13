@@ -339,3 +339,381 @@ export class BudgetService {
 }
 
 export const budgetService = new BudgetService();
+
+function generateCloudTextId(prefix: string): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}_${crypto.randomUUID()}`;
+  }
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export class CloudOperationError extends Error {
+  readonly operation: string;
+  readonly sourceFile: string;
+  readonly code?: string;
+  readonly isRlsError: boolean;
+
+  constructor(operation: string, cause: unknown, sourceFile = 'src/services/supabaseRepository.ts') {
+    const pg = (cause ?? {}) as { code?: string; message?: string };
+    const message = cause instanceof Error ? cause.message : pg.message || 'Unknown database error';
+    const isRlsError =
+      pg.code === '42501' ||
+      /row-level security|permission denied|violates row-level security/i.test(message);
+
+    super(message);
+    this.name = 'CloudOperationError';
+    this.operation = operation;
+    this.sourceFile = sourceFile;
+    this.code = pg.code;
+    this.isRlsError = isRlsError;
+  }
+}
+
+import { supabaseRepository } from './supabaseRepository';
+
+export class CloudBudgetService {
+  private assertHouseholdAccess(state: BudgetDatabaseState, householdId: string) {
+    if (!state.household.id || state.household.id !== householdId) {
+      throw new Error('Unauthorized household access');
+    }
+  }
+
+  async addExpense(
+    state: BudgetDatabaseState,
+    input: CreateExpenseInput
+  ): Promise<BudgetDatabaseState> {
+    const householdId = state.household.id;
+    this.assertHouseholdAccess(state, householdId);
+
+    const now = new Date().toISOString();
+    const tx: Transaction = {
+      id: generateCloudTextId('tx'),
+      householdId,
+      type: 'expense',
+      amount: input.amount,
+      currency: state.settings.primaryCurrency,
+      categoryId: input.categoryId,
+      paymentMethodId: input.paymentMethodId,
+      familyMemberId: input.familyMemberId || state.settings.defaultFamilyMemberId,
+      transactionDate: input.transactionDate,
+      description: (input.description ?? '').trim(),
+      isDemo: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    try {
+      const saved = await supabaseRepository.createTransaction(tx);
+      return {
+        ...state,
+        transactions: [saved, ...state.transactions],
+      };
+    } catch (err) {
+      throw new CloudOperationError('transactions.insert', err);
+    }
+  }
+
+  async updateExpense(
+    state: BudgetDatabaseState,
+    input: UpdateExpenseInput
+  ): Promise<BudgetDatabaseState> {
+    const householdId = state.household.id;
+    this.assertHouseholdAccess(state, householdId);
+
+    const target = state.transactions.find((t) => t.id === input.id);
+    if (!target || target.householdId !== householdId) {
+      throw new Error('Transaction not found in active household');
+    }
+
+    const updatedAt = new Date().toISOString();
+    try {
+      const saved = await supabaseRepository.updateTransaction(householdId, input.id, {
+        amount: input.amount,
+        transactionDate: input.transactionDate,
+        categoryId: input.categoryId,
+        paymentMethodId: input.paymentMethodId,
+        familyMemberId: input.familyMemberId ?? target.familyMemberId ?? null,
+        description: (input.description ?? '').trim(),
+        updatedAt,
+      });
+
+      return {
+        ...state,
+        transactions: state.transactions.map((tx) => (tx.id === saved.id ? saved : tx)),
+      };
+    } catch (err) {
+      throw new CloudOperationError('transactions.update', err);
+    }
+  }
+
+  async deleteExpense(
+    state: BudgetDatabaseState,
+    transactionId: string
+  ): Promise<BudgetDatabaseState> {
+    const householdId = state.household.id;
+    this.assertHouseholdAccess(state, householdId);
+
+    try {
+      await supabaseRepository.deleteTransaction(householdId, transactionId);
+      return {
+        ...state,
+        transactions: state.transactions.filter(
+          (tx) => !(tx.id === transactionId && tx.householdId === householdId)
+        ),
+      };
+    } catch (err) {
+      throw new CloudOperationError('transactions.delete', err);
+    }
+  }
+
+  async addCategory(
+    state: BudgetDatabaseState,
+    input: CategoryInput
+  ): Promise<BudgetDatabaseState> {
+    const householdId = state.household.id;
+    this.assertHouseholdAccess(state, householdId);
+
+    const now = new Date().toISOString();
+    const maxOrder = state.categories.reduce((max, c) => Math.max(max, c.sortOrder), 0);
+
+    const newCat: Category = {
+      id: generateCloudTextId('cat'),
+      householdId,
+      nameRu: input.nameRu.trim(),
+      nameVi: input.nameVi.trim(),
+      nameEn: input.nameEn.trim(),
+      color: input.color,
+      icon: input.icon,
+      isActive: true,
+      isSystemDefault: false,
+      sortOrder: maxOrder + 1,
+      createdAt: now,
+    };
+
+    try {
+      const saved = await supabaseRepository.createCategory(newCat);
+      return {
+        ...state,
+        categories: [...state.categories, saved],
+      };
+    } catch (err) {
+      throw new CloudOperationError('categories.insert', err);
+    }
+  }
+
+  async updateCategory(
+    state: BudgetDatabaseState,
+    categoryId: string,
+    input: CategoryInput
+  ): Promise<BudgetDatabaseState> {
+    const householdId = state.household.id;
+    this.assertHouseholdAccess(state, householdId);
+
+    try {
+      const saved = await supabaseRepository.updateCategory(householdId, categoryId, {
+        nameRu: input.nameRu.trim(),
+        nameVi: input.nameVi.trim(),
+        nameEn: input.nameEn.trim(),
+        color: input.color,
+        icon: input.icon,
+      });
+
+      return {
+        ...state,
+        categories: state.categories.map((cat) => (cat.id === saved.id ? saved : cat)),
+      };
+    } catch (err) {
+      throw new CloudOperationError('categories.update', err);
+    }
+  }
+
+  async toggleCategoryActive(
+    state: BudgetDatabaseState,
+    categoryId: string
+  ): Promise<BudgetDatabaseState> {
+    const householdId = state.household.id;
+    this.assertHouseholdAccess(state, householdId);
+    const target = state.categories.find((c) => c.id === categoryId);
+    if (!target) return state;
+
+    try {
+      const saved = await supabaseRepository.updateCategory(householdId, categoryId, {
+        isActive: !target.isActive,
+      });
+      return {
+        ...state,
+        categories: state.categories.map((cat) => (cat.id === saved.id ? saved : cat)),
+      };
+    } catch (err) {
+      throw new CloudOperationError('categories.toggleActive', err);
+    }
+  }
+
+  async addPaymentMethod(
+    state: BudgetDatabaseState,
+    input: PaymentMethodInput
+  ): Promise<BudgetDatabaseState> {
+    const householdId = state.household.id;
+    this.assertHouseholdAccess(state, householdId);
+    const now = new Date().toISOString();
+    const maxOrder = state.paymentMethods.reduce((max, pm) => Math.max(max, pm.sortOrder), 0);
+
+    const newPm: PaymentMethod = {
+      id: generateCloudTextId('pm'),
+      householdId,
+      name: input.name.trim(),
+      type: input.type,
+      isActive: true,
+      sortOrder: maxOrder + 1,
+      createdAt: now,
+    };
+
+    try {
+      const saved = await supabaseRepository.createPaymentMethod(newPm);
+      return {
+        ...state,
+        paymentMethods: [...state.paymentMethods, saved],
+      };
+    } catch (err) {
+      throw new CloudOperationError('payment_methods.insert', err);
+    }
+  }
+
+  async updatePaymentMethod(
+    state: BudgetDatabaseState,
+    paymentMethodId: string,
+    input: PaymentMethodInput
+  ): Promise<BudgetDatabaseState> {
+    const householdId = state.household.id;
+    this.assertHouseholdAccess(state, householdId);
+
+    try {
+      const saved = await supabaseRepository.updatePaymentMethod(householdId, paymentMethodId, {
+        name: input.name.trim(),
+        type: input.type,
+      });
+
+      return {
+        ...state,
+        paymentMethods: state.paymentMethods.map((pm) =>
+          pm.id === saved.id ? { ...saved, i18nKey: undefined } : pm
+        ),
+      };
+    } catch (err) {
+      throw new CloudOperationError('payment_methods.update', err);
+    }
+  }
+
+  async togglePaymentMethodActive(
+    state: BudgetDatabaseState,
+    paymentMethodId: string
+  ): Promise<BudgetDatabaseState> {
+    const householdId = state.household.id;
+    this.assertHouseholdAccess(state, householdId);
+    const target = state.paymentMethods.find((p) => p.id === paymentMethodId);
+    if (!target) return state;
+
+    try {
+      const saved = await supabaseRepository.updatePaymentMethod(householdId, paymentMethodId, {
+        isActive: !target.isActive,
+      });
+
+      return {
+        ...state,
+        paymentMethods: state.paymentMethods.map((pm) => (pm.id === saved.id ? saved : pm)),
+      };
+    } catch (err) {
+      throw new CloudOperationError('payment_methods.toggleActive', err);
+    }
+  }
+
+  async setLanguage(
+    state: BudgetDatabaseState,
+    language: Language
+  ): Promise<BudgetDatabaseState> {
+    const householdId = state.household.id;
+    this.assertHouseholdAccess(state, householdId);
+
+    try {
+      const saved = await supabaseRepository.updateHouseholdSettings(householdId, { language });
+      return {
+        ...state,
+        settings: saved,
+      };
+    } catch (err) {
+      throw new CloudOperationError('household_settings.updateLanguage', err);
+    }
+  }
+
+  async setPrimaryCurrency(
+    state: BudgetDatabaseState,
+    primaryCurrency: Currency
+  ): Promise<BudgetDatabaseState> {
+    const householdId = state.household.id;
+    this.assertHouseholdAccess(state, householdId);
+
+    try {
+      const saved = await supabaseRepository.updateHouseholdSettings(householdId, {
+        primaryCurrency,
+      });
+      return {
+        ...state,
+        settings: saved,
+      };
+    } catch (err) {
+      throw new CloudOperationError('household_settings.updateCurrency', err);
+    }
+  }
+
+  async updateHouseholdName(
+    state: BudgetDatabaseState,
+    name: string
+  ): Promise<BudgetDatabaseState> {
+    const householdId = state.household.id;
+    this.assertHouseholdAccess(state, householdId);
+    const cleanName = name.trim() || state.household.name;
+
+    try {
+      const saved = await supabaseRepository.updateHouseholdName(householdId, cleanName);
+      return {
+        ...state,
+        household: saved,
+      };
+    } catch (err) {
+      throw new CloudOperationError('households.updateName', err);
+    }
+  }
+
+  async addFamilyMember(
+    state: BudgetDatabaseState,
+    name: string
+  ): Promise<BudgetDatabaseState> {
+    const householdId = state.household.id;
+    this.assertHouseholdAccess(state, householdId);
+    const trimmed = name.trim();
+    if (!trimmed) return state;
+
+    const member: FamilyMember = {
+      id: generateCloudTextId('fm'),
+      householdId,
+      name: trimmed,
+      role: 'member',
+      isDefault: false,
+      isActive: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    try {
+      const saved = await supabaseRepository.createFamilyMember(member);
+      return {
+        ...state,
+        familyMembers: [...state.familyMembers, saved],
+      };
+    } catch (err) {
+      throw new CloudOperationError('family_members.insert', err);
+    }
+  }
+}
+
+export const cloudBudgetService = new CloudBudgetService();
+

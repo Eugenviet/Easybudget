@@ -1,14 +1,31 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { User as SupabaseAuthUser } from '@supabase/supabase-js';
 import { getDictionary, resolveCategoryName, resolvePaymentMethodName } from '../i18n';
+import { isSupabaseConfigured } from '../lib/supabase';
+import {
+  getCurrentSession,
+  getSavedUiLanguage,
+  onAuthStateChange,
+  saveUiLanguage,
+  signOut as authSignOut,
+} from '../services/authService';
 import {
   budgetService,
+  cloudBudgetService,
+  CloudOperationError,
   type CategoryInput,
   type CreateExpenseInput,
   type PaymentMethodInput,
   type UpdateExpenseInput,
 } from '../services/budgetService';
+import {
+  ensureUserHouseholdInitialized,
+  HouseholdBootstrapError,
+  type BootstrapResult,
+} from '../services/householdBootstrapService';
 import type {
   AppSection,
+  AuthStatus,
   BudgetDatabaseState,
   Category,
   Currency,
@@ -23,8 +40,38 @@ import { computeDashboardAnalytics, filterAndSortTransactions } from '../utils/a
 import { exportTransactionsToCsv } from '../utils/csvExport';
 import { getDateRangeForPreset, getTodayISO, type DateRange } from '../utils/dates';
 
+export interface BootstrapDiagnostic {
+  message: string;
+  step?: string;
+  code?: string;
+  isRlsError?: boolean;
+  sourceFile: string;
+}
+
+function bootstrapResultToDatabaseState(result: BootstrapResult): BudgetDatabaseState {
+  return {
+    schemaVersion: 1,
+    user: result.profile,
+    household: result.household,
+    settings: result.settings,
+    familyMembers: result.familyMembers,
+    categories: result.categories,
+    paymentMethods: result.paymentMethods,
+    transactions: result.transactions,
+  };
+}
+
 export function useEasyBudget() {
-  const [db, setDb] = useState<BudgetDatabaseState>(() => budgetService.load());
+  const supabaseConfigured = isSupabaseConfigured();
+
+  const [uiLanguage, setUiLanguage] = useState<Language>(() => getSavedUiLanguage());
+  const [authStatus, setAuthStatus] = useState<AuthStatus>(() =>
+    supabaseConfigured ? 'loading' : 'unauthenticated'
+  );
+  const [db, setDb] = useState<BudgetDatabaseState | null>(null);
+  const [sessionUserEmail, setSessionUserEmail] = useState<string>('');
+  const [bootstrapError, setBootstrapError] = useState<BootstrapDiagnostic | null>(null);
+
   const [activeSection, setActiveSection] = useState<AppSection>('dashboard');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
@@ -47,8 +94,14 @@ export function useEasyBudget() {
   // Editing transaction modal state
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
 
-  const language = db.settings.language;
-  const primaryCurrency = db.settings.primaryCurrency;
+  // Guard refs to prevent duplicate bootstrap / duplicate mutation calls
+  const loadedUserIdRef = useRef<string | null>(null);
+  const pendingOperationsRef = useRef<Set<string>>(new Set());
+  const dbRef = useRef<BudgetDatabaseState | null>(null);
+  dbRef.current = db;
+
+  const language: Language = db?.settings.language ?? uiLanguage;
+  const primaryCurrency: Currency = db?.settings.primaryCurrency ?? 'VND';
   const dict = useMemo(() => getDictionary(language), [language]);
 
   useEffect(() => {
@@ -60,185 +113,424 @@ export function useEasyBudget() {
     setToasts((prev) => [...prev, { id, kind, text }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((item) => item.id !== id));
-    }, 3200);
+    }, 3600);
   }, []);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
-  const setLanguage = useCallback(
-    (nextLang: Language) => {
-      setDb((prev) => budgetService.setLanguage(prev, nextLang));
-      const nextDict = getDictionary(nextLang);
-      pushToast(nextDict.settingsPage.toasts.languageSaved, 'info');
+  const applyBootstrapResult = useCallback((result: BootstrapResult) => {
+    const nextState = bootstrapResultToDatabaseState(result);
+    loadedUserIdRef.current = result.profile.id;
+    setDb(nextState);
+    setSessionUserEmail(result.profile.email);
+    setUiLanguage(result.settings.language);
+    saveUiLanguage(result.settings.language);
+    setBootstrapError(null);
+    setAuthStatus('authenticated');
+  }, []);
+
+  const clearAuthenticatedMemory = useCallback(() => {
+    loadedUserIdRef.current = null;
+    setDb(null);
+    setSessionUserEmail('');
+    setBootstrapError(null);
+    setEditingTransaction(null);
+    setActiveSection('dashboard');
+    setAuthStatus('unauthenticated');
+  }, []);
+
+  const hydrateFromAuthUser = useCallback(
+    async (authUser: SupabaseAuthUser) => {
+      setAuthStatus('loading');
+      setBootstrapError(null);
+      try {
+        const result = await ensureUserHouseholdInitialized(authUser, getSavedUiLanguage());
+        applyBootstrapResult(result);
+      } catch (err) {
+        if (err instanceof HouseholdBootstrapError) {
+          console.error('[EasyBudget bootstrap error]', {
+            step: err.step,
+            householdId: err.householdId,
+            code: err.supabaseCode,
+            isRlsError: err.isRlsError,
+            details: err.supabaseDetails,
+            hint: err.supabaseHint,
+            message: err.message,
+          });
+          setBootstrapError({
+            message: err.message,
+            step: err.step,
+            code: err.supabaseCode,
+            isRlsError: err.isRlsError,
+            sourceFile: 'src/services/householdBootstrapService.ts',
+          });
+        } else {
+          const msg = err instanceof Error ? err.message : String(err ?? 'Unknown error');
+          console.error('[EasyBudget bootstrap error]', err);
+          setBootstrapError({
+            message: msg,
+            sourceFile: 'src/services/householdBootstrapService.ts',
+          });
+        }
+        setDb(null);
+        setAuthStatus('authenticated');
+      }
     },
-    [pushToast]
+    [applyBootstrapResult]
+  );
+
+  // Restore session on startup and subscribe to auth state changes
+  useEffect(() => {
+    if (!supabaseConfigured) {
+      setAuthStatus('unauthenticated');
+      return;
+    }
+
+    let isMounted = true;
+
+    getCurrentSession()
+      .then((session) => {
+        if (!isMounted) return;
+        if (session?.user) {
+          if (loadedUserIdRef.current !== session.user.id) {
+            void hydrateFromAuthUser(session.user);
+          }
+        } else {
+          clearAuthenticatedMemory();
+        }
+      })
+      .catch((err) => {
+        if (!isMounted) return;
+        console.error('[EasyBudget getCurrentSession error]', err);
+        clearAuthenticatedMemory();
+      });
+
+    const unsubscribe = onAuthStateChange((event, session) => {
+      if (!isMounted) return;
+
+      if (event === 'SIGNED_OUT' || !session?.user) {
+        clearAuthenticatedMemory();
+        return;
+      }
+
+      if (event === 'TOKEN_REFRESHED' && loadedUserIdRef.current === session.user.id) {
+        return;
+      }
+
+      if (loadedUserIdRef.current !== session.user.id) {
+        void hydrateFromAuthUser(session.user);
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
+  }, [supabaseConfigured, clearAuthenticatedMemory, hydrateFromAuthUser]);
+
+  const handleAuthenticatedFromAuthPage = useCallback(
+    (result: BootstrapResult) => {
+      applyBootstrapResult(result);
+    },
+    [applyBootstrapResult]
+  );
+
+  const retryBootstrap = useCallback(async () => {
+    if (!supabaseConfigured) return;
+    try {
+      const session = await getCurrentSession();
+      if (!session?.user) {
+        clearAuthenticatedMemory();
+        return;
+      }
+      loadedUserIdRef.current = null;
+      await hydrateFromAuthUser(session.user);
+    } catch (err) {
+      console.error('[EasyBudget retryBootstrap error]', err);
+    }
+  }, [supabaseConfigured, clearAuthenticatedMemory, hydrateFromAuthUser]);
+
+  const signOut = useCallback(async () => {
+    try {
+      await authSignOut();
+      clearAuthenticatedMemory();
+      pushToast(dict.settingsPage.toasts.signedOut, 'info');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : dict.common.operationFailed;
+      pushToast(msg, 'error');
+    }
+  }, [clearAuthenticatedMemory, dict.common.operationFailed, dict.settingsPage.toasts.signedOut, pushToast]);
+
+  const setPreLoginLanguage = useCallback((nextLang: Language) => {
+    setUiLanguage(nextLang);
+    saveUiLanguage(nextLang);
+  }, []);
+
+  const runCloudMutation = useCallback(
+    async (
+      opKey: string,
+      executor: (current: BudgetDatabaseState) => Promise<BudgetDatabaseState>,
+      onSuccessToast?: (nextState: BudgetDatabaseState) => string
+    ): Promise<boolean> => {
+      const current = dbRef.current;
+      if (!current) return false;
+      if (pendingOperationsRef.current.has(opKey)) {
+        return false;
+      }
+
+      pendingOperationsRef.current.add(opKey);
+      try {
+        const nextState = await executor(current);
+        setDb(nextState);
+        if (onSuccessToast) {
+          pushToast(onSuccessToast(nextState), 'success');
+        }
+        return true;
+      } catch (err) {
+        if (err instanceof CloudOperationError) {
+          console.error('[EasyBudget cloud mutation error]', {
+            operation: err.operation,
+            sourceFile: err.sourceFile,
+            code: err.code,
+            isRlsError: err.isRlsError,
+            message: err.message,
+          });
+          const prefix = err.isRlsError ? `${dict.auth.rlsErrorHint} ` : '';
+          pushToast(
+            `${prefix}[${err.operation} · ${err.sourceFile}] ${err.message}`,
+            'error'
+          );
+        } else {
+          const msg = err instanceof Error ? err.message : dict.common.operationFailed;
+          console.error('[EasyBudget mutation error]', err);
+          pushToast(msg, 'error');
+        }
+        return false;
+      } finally {
+        pendingOperationsRef.current.delete(opKey);
+      }
+    },
+    [dict.auth.rlsErrorHint, dict.common.operationFailed, pushToast]
+  );
+
+  const setLanguage = useCallback(
+    async (nextLang: Language): Promise<boolean> => {
+      const ok = await runCloudMutation(
+        'settings:language',
+        (current) => cloudBudgetService.setLanguage(current, nextLang)
+      );
+      if (ok) {
+        setUiLanguage(nextLang);
+        saveUiLanguage(nextLang);
+        const nextDict = getDictionary(nextLang);
+        pushToast(nextDict.settingsPage.toasts.languageSaved, 'info');
+      }
+      return ok;
+    },
+    [pushToast, runCloudMutation]
   );
 
   const setPrimaryCurrency = useCallback(
-    (currency: Currency) => {
-      setDb((prev) => budgetService.setPrimaryCurrency(prev, currency));
-      pushToast(dict.settingsPage.toasts.currencySaved, 'info');
+    async (currency: Currency): Promise<boolean> => {
+      return runCloudMutation(
+        'settings:currency',
+        (current) => cloudBudgetService.setPrimaryCurrency(current, currency),
+        () => dict.settingsPage.toasts.currencySaved
+      );
     },
-    [dict.settingsPage.toasts.currencySaved, pushToast]
+    [dict.settingsPage.toasts.currencySaved, runCloudMutation]
   );
 
   const updateHouseholdName = useCallback(
-    (name: string) => {
-      setDb((prev) => budgetService.updateHouseholdName(prev, name));
-      pushToast(dict.settingsPage.toasts.householdSaved, 'success');
+    async (name: string): Promise<boolean> => {
+      return runCloudMutation(
+        'household:name',
+        (current) => cloudBudgetService.updateHouseholdName(current, name),
+        () => dict.settingsPage.toasts.householdSaved
+      );
     },
-    [dict.settingsPage.toasts.householdSaved, pushToast]
+    [dict.settingsPage.toasts.householdSaved, runCloudMutation]
   );
 
   const addFamilyMember = useCallback(
-    (name: string) => {
-      setDb((prev) => budgetService.addFamilyMember(prev, name));
-      pushToast(dict.settingsPage.toasts.memberAdded, 'success');
+    async (name: string): Promise<boolean> => {
+      return runCloudMutation(
+        'familyMember:add',
+        (current) => cloudBudgetService.addFamilyMember(current, name),
+        () => dict.settingsPage.toasts.memberAdded
+      );
     },
-    [dict.settingsPage.toasts.memberAdded, pushToast]
+    [dict.settingsPage.toasts.memberAdded, runCloudMutation]
   );
 
   const addExpense = useCallback(
-    (input: CreateExpenseInput) => {
-      setDb((prev) => budgetService.addExpense(prev, input));
-      pushToast(dict.expenseForm.toasts.created, 'success');
+    async (input: CreateExpenseInput): Promise<boolean> => {
+      return runCloudMutation(
+        'tx:add',
+        (current) => cloudBudgetService.addExpense(current, input),
+        () => dict.expenseForm.toasts.created
+      );
     },
-    [dict.expenseForm.toasts.created, pushToast]
+    [dict.expenseForm.toasts.created, runCloudMutation]
   );
 
   const updateExpense = useCallback(
-    (input: UpdateExpenseInput) => {
-      setDb((prev) => budgetService.updateExpense(prev, input));
-      setEditingTransaction(null);
-      pushToast(dict.expenseForm.toasts.updated, 'success');
+    async (input: UpdateExpenseInput): Promise<boolean> => {
+      const ok = await runCloudMutation(
+        `tx:update:${input.id}`,
+        (current) => cloudBudgetService.updateExpense(current, input),
+        () => dict.expenseForm.toasts.updated
+      );
+      if (ok) {
+        setEditingTransaction(null);
+      }
+      return ok;
     },
-    [dict.expenseForm.toasts.updated, pushToast]
+    [dict.expenseForm.toasts.updated, runCloudMutation]
   );
 
   const deleteExpense = useCallback(
-    (transactionId: string) => {
-      setDb((prev) => budgetService.deleteExpense(prev, transactionId));
-      pushToast(dict.expenseForm.toasts.deleted, 'info');
+    async (transactionId: string): Promise<boolean> => {
+      return runCloudMutation(
+        `tx:delete:${transactionId}`,
+        (current) => cloudBudgetService.deleteExpense(current, transactionId),
+        () => dict.expenseForm.toasts.deleted
+      );
     },
-    [dict.expenseForm.toasts.deleted, pushToast]
+    [dict.expenseForm.toasts.deleted, runCloudMutation]
   );
 
   const addCategory = useCallback(
-    (input: CategoryInput) => {
-      setDb((prev) => budgetService.addCategory(prev, input));
-      pushToast(dict.categoriesPage.toasts.added, 'success');
+    async (input: CategoryInput): Promise<boolean> => {
+      return runCloudMutation(
+        'cat:add',
+        (current) => cloudBudgetService.addCategory(current, input),
+        () => dict.categoriesPage.toasts.added
+      );
     },
-    [dict.categoriesPage.toasts.added, pushToast]
+    [dict.categoriesPage.toasts.added, runCloudMutation]
   );
 
   const updateCategory = useCallback(
-    (categoryId: string, input: CategoryInput) => {
-      setDb((prev) => budgetService.updateCategory(prev, categoryId, input));
-      pushToast(dict.categoriesPage.toasts.updated, 'success');
+    async (categoryId: string, input: CategoryInput): Promise<boolean> => {
+      return runCloudMutation(
+        `cat:update:${categoryId}`,
+        (current) => cloudBudgetService.updateCategory(current, categoryId, input),
+        () => dict.categoriesPage.toasts.updated
+      );
     },
-    [dict.categoriesPage.toasts.updated, pushToast]
+    [dict.categoriesPage.toasts.updated, runCloudMutation]
   );
 
   const toggleCategoryActive = useCallback(
-    (category: Category) => {
-      setDb((prev) => budgetService.toggleCategoryActive(prev, category.id));
-      pushToast(
-        category.isActive
-          ? dict.categoriesPage.toasts.disabled
-          : dict.categoriesPage.toasts.enabled,
-        'info'
+    async (category: Category): Promise<void> => {
+      await runCloudMutation(
+        `cat:toggle:${category.id}`,
+        (current) => cloudBudgetService.toggleCategoryActive(current, category.id),
+        () =>
+          category.isActive
+            ? dict.categoriesPage.toasts.disabled
+            : dict.categoriesPage.toasts.enabled
       );
     },
-    [dict.categoriesPage.toasts.disabled, dict.categoriesPage.toasts.enabled, pushToast]
+    [dict.categoriesPage.toasts.disabled, dict.categoriesPage.toasts.enabled, runCloudMutation]
   );
 
   const addPaymentMethod = useCallback(
-    (input: PaymentMethodInput) => {
-      setDb((prev) => budgetService.addPaymentMethod(prev, input));
-      pushToast(dict.paymentMethodsPage.toasts.added, 'success');
+    async (input: PaymentMethodInput): Promise<boolean> => {
+      return runCloudMutation(
+        'pm:add',
+        (current) => cloudBudgetService.addPaymentMethod(current, input),
+        () => dict.paymentMethodsPage.toasts.added
+      );
     },
-    [dict.paymentMethodsPage.toasts.added, pushToast]
+    [dict.paymentMethodsPage.toasts.added, runCloudMutation]
   );
 
   const updatePaymentMethod = useCallback(
-    (id: string, input: PaymentMethodInput) => {
-      setDb((prev) => budgetService.updatePaymentMethod(prev, id, input));
-      pushToast(dict.paymentMethodsPage.toasts.updated, 'success');
+    async (id: string, input: PaymentMethodInput): Promise<boolean> => {
+      return runCloudMutation(
+        `pm:update:${id}`,
+        (current) => cloudBudgetService.updatePaymentMethod(current, id, input),
+        () => dict.paymentMethodsPage.toasts.updated
+      );
     },
-    [dict.paymentMethodsPage.toasts.updated, pushToast]
+    [dict.paymentMethodsPage.toasts.updated, runCloudMutation]
   );
 
   const togglePaymentMethodActive = useCallback(
-    (pm: PaymentMethod) => {
-      setDb((prev) => budgetService.togglePaymentMethodActive(prev, pm.id));
-      pushToast(
-        pm.isActive
-          ? dict.paymentMethodsPage.toasts.disabled
-          : dict.paymentMethodsPage.toasts.enabled,
-        'info'
+    async (pm: PaymentMethod): Promise<void> => {
+      await runCloudMutation(
+        `pm:toggle:${pm.id}`,
+        (current) => cloudBudgetService.togglePaymentMethodActive(current, pm.id),
+        () =>
+          pm.isActive
+            ? dict.paymentMethodsPage.toasts.disabled
+            : dict.paymentMethodsPage.toasts.enabled
       );
     },
-    [dict.paymentMethodsPage.toasts.disabled, dict.paymentMethodsPage.toasts.enabled, pushToast]
+    [dict.paymentMethodsPage.toasts.disabled, dict.paymentMethodsPage.toasts.enabled, runCloudMutation]
   );
 
+  // Kept for backward interface compatibility when local backup is inspected
   const clearDemoTransactions = useCallback(() => {
-    setDb((prev) => budgetService.clearDemoTransactions(prev));
+    setDb((prev) => (prev ? budgetService.clearDemoTransactions(prev) : prev));
     pushToast(dict.settingsPage.toasts.demoCleared, 'info');
   }, [dict.settingsPage.toasts.demoCleared, pushToast]);
 
   const restoreDemoTransactions = useCallback(() => {
-    setDb((prev) => budgetService.restoreDemoTransactions(prev));
+    setDb((prev) => (prev ? budgetService.restoreDemoTransactions(prev) : prev));
     pushToast(dict.settingsPage.toasts.demoRestored, 'success');
   }, [dict.settingsPage.toasts.demoRestored, pushToast]);
 
   const hasDemoTransactions = useMemo(
-    () => db.transactions.some((tx) => tx.isDemo),
-    [db.transactions]
+    () => (db?.transactions ?? []).some((tx) => tx.isDemo),
+    [db?.transactions]
   );
 
   const activeCategories = useMemo(
     () =>
-      [...db.categories]
+      [...(db?.categories ?? [])]
         .filter((c) => c.isActive)
         .sort((a, b) => a.sortOrder - b.sortOrder),
-    [db.categories]
+    [db?.categories]
   );
 
   const allCategoriesSorted = useMemo(
-    () => [...db.categories].sort((a, b) => a.sortOrder - b.sortOrder),
-    [db.categories]
+    () => [...(db?.categories ?? [])].sort((a, b) => a.sortOrder - b.sortOrder),
+    [db?.categories]
   );
 
   const activePaymentMethods = useMemo(
     () =>
-      [...db.paymentMethods]
+      [...(db?.paymentMethods ?? [])]
         .filter((pm) => pm.isActive)
         .sort((a, b) => a.sortOrder - b.sortOrder),
-    [db.paymentMethods]
+    [db?.paymentMethods]
   );
 
   const allPaymentMethodsSorted = useMemo(
-    () => [...db.paymentMethods].sort((a, b) => a.sortOrder - b.sortOrder),
-    [db.paymentMethods]
+    () => [...(db?.paymentMethods ?? [])].sort((a, b) => a.sortOrder - b.sortOrder),
+    [db?.paymentMethods]
   );
 
   const dashboardAnalytics = useMemo(
     () =>
       computeDashboardAnalytics(
-        db.transactions,
-        db.categories,
+        db?.transactions ?? [],
+        db?.categories ?? [],
         primaryCurrency,
         periodPreset,
         customRange
       ),
-    [db.transactions, db.categories, primaryCurrency, periodPreset, customRange]
+    [db?.transactions, db?.categories, primaryCurrency, periodPreset, customRange]
   );
 
   const filteredTransactions = useMemo(
-    () => filterAndSortTransactions(db.transactions, historyFilters),
-    [db.transactions, historyFilters]
+    () => filterAndSortTransactions(db?.transactions ?? [], historyFilters),
+    [db?.transactions, historyFilters]
   );
 
   const openCategoryInHistory = useCallback(
@@ -275,8 +567,8 @@ export function useEasyBudget() {
       }
       exportTransactionsToCsv(
         rows,
-        db.categories,
-        db.paymentMethods,
+        db?.categories ?? [],
+        db?.paymentMethods ?? [],
         language,
         dict.csvHeaders,
         resolveCategoryName,
@@ -285,8 +577,8 @@ export function useEasyBudget() {
       pushToast(dict.history.csvExportedToast, 'success');
     },
     [
-      db.categories,
-      db.paymentMethods,
+      db?.categories,
+      db?.paymentMethods,
       dict.csvHeaders,
       dict.history.csvExportedToast,
       dict.history.nothingToExportToast,
@@ -296,6 +588,10 @@ export function useEasyBudget() {
   );
 
   return {
+    supabaseConfigured,
+    authStatus,
+    sessionUserEmail,
+    bootstrapError,
     db,
     dict,
     language,
@@ -321,6 +617,10 @@ export function useEasyBudget() {
     dashboardAnalytics,
     filteredTransactions,
     todayISO: getTodayISO(),
+    setPreLoginLanguage,
+    handleAuthenticatedFromAuthPage,
+    retryBootstrap,
+    signOut,
     setLanguage,
     setPrimaryCurrency,
     updateHouseholdName,

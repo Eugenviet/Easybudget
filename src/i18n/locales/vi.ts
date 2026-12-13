@@ -60,6 +60,8 @@ export const vi: TranslationDictionary = {
     unknownPaymentMethod: 'Thanh toán',
     cashDefaultName: 'Tiền mặt',
     demoTag: 'Mẫu',
+    saving: 'Đang lưu...',
+    operationFailed: 'Không thể lưu thay đổi',
   },
   dashboard: {
     title: 'Tổng quan',
@@ -215,9 +217,13 @@ export const vi: TranslationDictionary = {
     exportSectionDesc:
       'Xuất toàn bộ chi tiêu ra tệp CSV tương thích Microsoft Excel với tiếng Việt và tiếng Nga.',
     exportAllCsvButton: 'Xuất tất cả chi tiêu ra CSV',
-    storageSectionTitle: 'Lưu trữ dữ liệu (bản thử nghiệm cục bộ)',
+    storageSectionTitle: 'Lưu trữ dữ liệu',
     storageLocalNotice:
-      'Hiện tại dữ liệu được lưu cục bộ trên trình duyệt (localStorage) qua lớp lưu trữ tách biệt. Kiến trúc và lược đồ SQL đã sẵn sàng kết nối Cloudflare Workers và D1.',
+      'Chế độ cục bộ (localStorage). Chưa cấu hình biến môi trường Supabase.',
+    storageCloudNotice:
+      'Dữ liệu được đồng bộ với cơ sở dữ liệu đám mây Supabase và tách biệt theo sổ chi tiêu gia đình (RLS).',
+    accountSectionTitle: 'Tài khoản',
+    accountEmailLabel: 'Tài khoản hiện tại',
     clearDemoAction: 'Xóa dữ liệu mẫu',
     loadDemoAction: 'Tải dữ liệu mẫu',
     toasts: {
@@ -227,6 +233,7 @@ export const vi: TranslationDictionary = {
       memberAdded: 'Đã thêm thành viên',
       demoCleared: 'Đã xóa dữ liệu mẫu',
       demoRestored: 'Đã tải dữ liệu mẫu',
+      signedOut: 'Bạn đã đăng xuất',
     },
   },
   csvHeaders: {
@@ -237,4 +244,43 @@ export const vi: TranslationDictionary = {
     paymentMethod: 'Thanh toán',
     description: 'Mô tả',
   },
+  auth: {
+    signInTab: 'Đăng nhập',
+    signUpTab: 'Đăng ký',
+    signInTitle: 'Đăng nhập EasyBudget',
+    signUpTitle: 'Tạo tài khoản mới',
+    subtitle: 'Quản lý chi tiêu cá nhân & gia đình đồng bộ đám mây',
+    displayNameLabel: 'Tên hiển thị',
+    displayNamePlaceholder: 'Ví dụ: Minh',
+    emailLabel: 'Email',
+    emailPlaceholder: 'name@example.com',
+    passwordLabel: 'Mật khẩu',
+    passwordPlaceholder: 'Tối thiểu 6 ký tự',
+    signInButton: 'Đăng nhập',
+    signUpButton: 'Đăng ký',
+    signingIn: 'Đang đăng nhập...',
+    signingUp: 'Đang tạo tài khoản...',
+    emailConfirmationTitle: 'Xác nhận email của bạn',
+    emailConfirmationMessage:
+      'Chúng tôi đã gửi liên kết xác nhận đến email của bạn. Sau khi xác nhận, hãy đăng nhập — không gian gia đình sẽ được tạo tự động.',
+    backToSignIn: 'Quay lại đăng nhập',
+    signOutButton: 'Đăng xuất',
+    sessionRestoring: 'Đang khôi phục phiên...',
+    notConfiguredNotice:
+      'Chưa cấu hình biến môi trường Supabase. Vui lòng kiểm tra VITE_SUPABASE_URL và VITE_SUPABASE_PUBLISHABLE_KEY.',
+    bootstrapErrorTitle: 'Lỗi tải sổ chi tiêu gia đình',
+    retryButton: 'Thử lại',
+    rlsErrorHint:
+      'Phát hiện giới hạn chính sách bảo mật (RLS / 42501). Vui lòng kiểm tra quyền truy cập của bảng này.',
+    errors: {
+      invalidEmail: 'Vui lòng nhập địa chỉ email hợp lệ',
+      passwordTooShort: 'Mật khẩu phải có ít nhất 6 ký tự',
+      invalidCredentials: 'Email hoặc mật khẩu không đúng',
+      emailNotConfirmed: 'Email chưa được xác nhận. Vui lòng kiểm tra hộp thư của bạn.',
+      userAlreadyRegistered: 'Email này đã được đăng ký trước đó',
+      genericAuthError: 'Không thể xác thực. Vui lòng thử lại.',
+      bootstrapFailed: 'Không thể khởi tạo sổ chi tiêu gia đình',
+    },
+  },
 };
+

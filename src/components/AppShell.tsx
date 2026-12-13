@@ -4,6 +4,7 @@ import {
   FolderKanban,
   History,
   LayoutDashboard,
+  LogOut,
   Plus,
   PlusCircle,
   Settings,
@@ -20,6 +21,8 @@ interface AppShellProps {
   onLanguageChange: (lang: Language) => void;
   primaryCurrency: Currency;
   householdName: string;
+  userEmail?: string;
+  onSignOut?: () => void;
   dict: TranslationDictionary;
   children: ReactNode;
 }
@@ -31,6 +34,8 @@ export function AppShell({
   onLanguageChange,
   primaryCurrency,
   householdName,
+  userEmail,
+  onSignOut,
   dict,
   children,
 }: AppShellProps) {
@@ -108,6 +113,22 @@ export function AppShell({
               {primaryCurrency}
             </span>
           </div>
+          {userEmail && onSignOut && (
+            <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+              <span className="truncate text-[11px] text-slate-500" title={userEmail}>
+                {userEmail}
+              </span>
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                title={dict.auth.signOutButton}
+                aria-label={dict.auth.signOutButton}
+              >
+                <LogOut size={15} />
+              </button>
+            </div>
+          )}
         </div>
       </aside>
 

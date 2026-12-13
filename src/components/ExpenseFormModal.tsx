@@ -12,7 +12,7 @@ interface ExpenseFormModalProps {
   paymentMethods: PaymentMethod[];
   language: Language;
   dict: TranslationDictionary;
-  onSave: (input: UpdateExpenseInput) => void;
+  onSave: (input: UpdateExpenseInput) => Promise<boolean> | boolean | void;
   onClose: () => void;
 }
 
@@ -31,6 +31,7 @@ export function ExpenseFormModal({
   const [paymentMethodId, setPaymentMethodId] = useState('');
   const [description, setDescription] = useState('');
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (transaction) {
@@ -54,8 +55,10 @@ export function ExpenseFormModal({
     (pm) => pm.isActive || pm.id === transaction.paymentMethodId
   );
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+
     const parsed = parseMoneyInput(amountRaw, transaction.currency);
     if (parsed === null) {
       setError(dict.expenseForm.errors.invalidAmount);
@@ -74,14 +77,19 @@ export function ExpenseFormModal({
       return;
     }
 
-    onSave({
-      id: transaction.id,
-      amount: parsed,
-      transactionDate: date,
-      categoryId,
-      paymentMethodId,
-      description,
-    });
+    setIsSubmitting(true);
+    try {
+      await onSave({
+        id: transaction.id,
+        amount: parsed,
+        transactionDate: date,
+        categoryId,
+        paymentMethodId,
+        description,
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -201,9 +209,10 @@ export function ExpenseFormModal({
             </button>
             <button
               type="submit"
-              className="min-h-[44px] rounded-xl bg-emerald-600 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 whitespace-nowrap"
+              disabled={isSubmitting}
+              className="min-h-[44px] rounded-xl bg-emerald-600 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 whitespace-nowrap"
             >
-              {dict.expenseForm.updateButton}
+              {isSubmitting ? dict.common.saving : dict.expenseForm.updateButton}
             </button>
           </div>
         </form>

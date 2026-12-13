@@ -60,6 +60,8 @@ export const en: TranslationDictionary = {
     unknownPaymentMethod: 'Payment method',
     cashDefaultName: 'Cash',
     demoTag: 'Sample',
+    saving: 'Saving...',
+    operationFailed: 'Failed to save changes',
   },
   dashboard: {
     title: 'Dashboard',
@@ -215,9 +217,13 @@ export const en: TranslationDictionary = {
     exportSectionDesc:
       'Export all expenses to a Microsoft Excel-compatible CSV file with Cyrillic and Vietnamese support.',
     exportAllCsvButton: 'Export all expenses to CSV',
-    storageSectionTitle: 'Data Storage (local prototype)',
+    storageSectionTitle: 'Data Storage',
     storageLocalNotice:
-      'Currently stored locally in your browser (localStorage) via an isolated storage adapter. Architecture and SQL schema are prepared for Cloudflare Workers and D1.',
+      'Local mode (localStorage). Supabase environment variables are not configured.',
+    storageCloudNotice:
+      'Data is synced with Supabase cloud database and isolated to your family workspace (RLS).',
+    accountSectionTitle: 'Account',
+    accountEmailLabel: 'Signed in as',
     clearDemoAction: 'Clear sample expenses',
     loadDemoAction: 'Load sample expenses',
     toasts: {
@@ -227,6 +233,7 @@ export const en: TranslationDictionary = {
       memberAdded: 'Family member added',
       demoCleared: 'Sample expenses cleared',
       demoRestored: 'Sample expenses loaded',
+      signedOut: 'Signed out',
     },
   },
   csvHeaders: {
@@ -237,4 +244,43 @@ export const en: TranslationDictionary = {
     paymentMethod: 'Payment Method',
     description: 'Description',
   },
+  auth: {
+    signInTab: 'Sign In',
+    signUpTab: 'Sign Up',
+    signInTitle: 'Sign in to EasyBudget',
+    signUpTitle: 'Create an account',
+    subtitle: 'Personal & family expense tracker with cloud sync',
+    displayNameLabel: 'Name',
+    displayNamePlaceholder: 'e.g. Alex',
+    emailLabel: 'Email',
+    emailPlaceholder: 'name@example.com',
+    passwordLabel: 'Password',
+    passwordPlaceholder: 'Minimum 6 characters',
+    signInButton: 'Sign In',
+    signUpButton: 'Create Account',
+    signingIn: 'Signing in...',
+    signingUp: 'Creating account...',
+    emailConfirmationTitle: 'Confirm your email',
+    emailConfirmationMessage:
+      'We sent a confirmation link to your email address. Once confirmed, sign in — your family workspace will be initialized automatically.',
+    backToSignIn: 'Back to Sign In',
+    signOutButton: 'Sign Out',
+    sessionRestoring: 'Restoring session...',
+    notConfiguredNotice:
+      'Supabase environment variables are missing. Check VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.',
+    bootstrapErrorTitle: 'Failed to load family workspace',
+    retryButton: 'Retry',
+    rlsErrorHint:
+      'Row-Level Security policy blocked this operation (RLS / 42501). Please check table policies.',
+    errors: {
+      invalidEmail: 'Please enter a valid email address',
+      passwordTooShort: 'Password must be at least 6 characters',
+      invalidCredentials: 'Invalid email or password',
+      emailNotConfirmed: 'Email is not confirmed yet. Please check your inbox.',
+      userAlreadyRegistered: 'An account with this email already exists',
+      genericAuthError: 'Authentication failed. Please try again.',
+      bootstrapFailed: 'Failed to initialize family workspace',
+    },
+  },
 };
+

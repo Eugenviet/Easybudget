@@ -25,11 +25,15 @@ function daysAgoISO(daysAgo: number): string {
   return formatLocalISODate(dt);
 }
 
-export function createDefaultCategories(householdId = DEFAULT_HOUSEHOLD_ID): Category[] {
+export function createDefaultCategories(
+  householdId = DEFAULT_HOUSEHOLD_ID,
+  scopeIdsByHousehold = false
+): Category[] {
   const now = new Date().toISOString();
+  const prefix = scopeIdsByHousehold ? `${householdId}_` : '';
   const items: Array<Omit<Category, 'householdId' | 'createdAt' | 'isActive' | 'isSystemDefault'>> = [
     {
-      id: 'cat_groceries',
+      id: `${prefix}cat_groceries`,
       nameRu: 'Продукты',
       nameVi: 'Thực phẩm',
       nameEn: 'Groceries',
@@ -38,7 +42,7 @@ export function createDefaultCategories(householdId = DEFAULT_HOUSEHOLD_ID): Cat
       sortOrder: 1,
     },
     {
-      id: 'cat_dining',
+      id: `${prefix}cat_dining`,
       nameRu: 'Кафе и рестораны',
       nameVi: 'Nhà hàng & Quán ăn',
       nameEn: 'Cafes & Restaurants',
@@ -47,7 +51,7 @@ export function createDefaultCategories(householdId = DEFAULT_HOUSEHOLD_ID): Cat
       sortOrder: 2,
     },
     {
-      id: 'cat_household_chem',
+      id: `${prefix}cat_household_chem`,
       nameRu: 'Бытовая химия',
       nameVi: 'Hóa mỹ phẩm gia đình',
       nameEn: 'Household Supplies',
@@ -56,7 +60,7 @@ export function createDefaultCategories(householdId = DEFAULT_HOUSEHOLD_ID): Cat
       sortOrder: 3,
     },
     {
-      id: 'cat_rent',
+      id: `${prefix}cat_rent`,
       nameRu: 'Аренда жилья',
       nameVi: 'Thuê nhà',
       nameEn: 'Housing Rent',
@@ -65,7 +69,7 @@ export function createDefaultCategories(householdId = DEFAULT_HOUSEHOLD_ID): Cat
       sortOrder: 4,
     },
     {
-      id: 'cat_utilities',
+      id: `${prefix}cat_utilities`,
       nameRu: 'Коммунальные услуги',
       nameVi: 'Điện, nước & Tiện ích',
       nameEn: 'Utilities',
@@ -74,7 +78,7 @@ export function createDefaultCategories(householdId = DEFAULT_HOUSEHOLD_ID): Cat
       sortOrder: 5,
     },
     {
-      id: 'cat_transport',
+      id: `${prefix}cat_transport`,
       nameRu: 'Транспорт',
       nameVi: 'Đi lại & Xăng xe',
       nameEn: 'Transport',
@@ -83,7 +87,7 @@ export function createDefaultCategories(householdId = DEFAULT_HOUSEHOLD_ID): Cat
       sortOrder: 6,
     },
     {
-      id: 'cat_kids_edu',
+      id: `${prefix}cat_kids_edu`,
       nameRu: 'Дети и образование',
       nameVi: 'Con cái & Giáo dục',
       nameEn: 'Kids & Education',
@@ -92,7 +96,7 @@ export function createDefaultCategories(householdId = DEFAULT_HOUSEHOLD_ID): Cat
       sortOrder: 7,
     },
     {
-      id: 'cat_clothing',
+      id: `${prefix}cat_clothing`,
       nameRu: 'Одежда и обувь',
       nameVi: 'Quần áo & Giày dép',
       nameEn: 'Clothing & Footwear',
@@ -101,7 +105,7 @@ export function createDefaultCategories(householdId = DEFAULT_HOUSEHOLD_ID): Cat
       sortOrder: 8,
     },
     {
-      id: 'cat_health',
+      id: `${prefix}cat_health`,
       nameRu: 'Медицина',
       nameVi: 'Y tế & Sức khỏe',
       nameEn: 'Healthcare',
@@ -110,7 +114,7 @@ export function createDefaultCategories(householdId = DEFAULT_HOUSEHOLD_ID): Cat
       sortOrder: 9,
     },
     {
-      id: 'cat_entertainment',
+      id: `${prefix}cat_entertainment`,
       nameRu: 'Развлечения',
       nameVi: 'Giải trí',
       nameEn: 'Entertainment',
@@ -119,7 +123,7 @@ export function createDefaultCategories(householdId = DEFAULT_HOUSEHOLD_ID): Cat
       sortOrder: 10,
     },
     {
-      id: 'cat_travel',
+      id: `${prefix}cat_travel`,
       nameRu: 'Путешествия',
       nameVi: 'Du lịch',
       nameEn: 'Travel',
@@ -128,7 +132,7 @@ export function createDefaultCategories(householdId = DEFAULT_HOUSEHOLD_ID): Cat
       sortOrder: 11,
     },
     {
-      id: 'cat_other',
+      id: `${prefix}cat_other`,
       nameRu: 'Прочее',
       nameVi: 'Chi phí khác',
       nameEn: 'Other',
@@ -147,11 +151,15 @@ export function createDefaultCategories(householdId = DEFAULT_HOUSEHOLD_ID): Cat
   }));
 }
 
-export function createDefaultPaymentMethods(householdId = DEFAULT_HOUSEHOLD_ID): PaymentMethod[] {
+export function createDefaultPaymentMethods(
+  householdId = DEFAULT_HOUSEHOLD_ID,
+  scopeIdsByHousehold = false
+): PaymentMethod[] {
   const now = new Date().toISOString();
+  const prefix = scopeIdsByHousehold ? `${householdId}_` : '';
   return [
     {
-      id: 'pm_bidv',
+      id: `${prefix}pm_bidv`,
       householdId,
       name: 'BIDV',
       type: 'bank',
@@ -160,7 +168,7 @@ export function createDefaultPaymentMethods(householdId = DEFAULT_HOUSEHOLD_ID):
       createdAt: now,
     },
     {
-      id: 'pm_cash',
+      id: `${prefix}pm_cash`,
       householdId,
       name: 'Наличные',
       i18nKey: 'cash',
@@ -172,13 +180,18 @@ export function createDefaultPaymentMethods(householdId = DEFAULT_HOUSEHOLD_ID):
   ];
 }
 
-export function createDefaultFamilyMembers(householdId = DEFAULT_HOUSEHOLD_ID): FamilyMember[] {
+export function createDefaultFamilyMembers(
+  householdId = DEFAULT_HOUSEHOLD_ID,
+  scopeIdsByHousehold = false,
+  ownerName = 'Семья'
+): FamilyMember[] {
   const now = new Date().toISOString();
+  const prefix = scopeIdsByHousehold ? `${householdId}_` : '';
   return [
     {
-      id: 'fm_family',
+      id: `${prefix}fm_family`,
       householdId,
-      name: 'Семья',
+      name: ownerName,
       role: 'owner',
       isDefault: true,
       isActive: true,

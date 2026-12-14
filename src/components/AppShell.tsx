@@ -4,7 +4,6 @@ import {
   LayoutDashboard,
   LogOut,
   Plus,
-  PlusCircle,
   Settings,
   ShieldCheck,
   Wallet,
@@ -47,9 +46,7 @@ export function AppShell({
   }> = [
     { id: 'dashboard', label: dict.nav.dashboard, icon: LayoutDashboard },
     { id: 'history', label: dict.nav.history, icon: History },
-    { id: 'add', label: dict.nav.addExpense, icon: PlusCircle },
     { id: 'settings', label: dict.nav.settings, icon: Settings },
-    ...(isOwner ? [{ id: 'admin' as AppSection, label: dict.nav.admin, icon: ShieldCheck }] : []),
   ];
 
   const sectionLabels: Record<AppSection, string> = {
@@ -204,16 +201,6 @@ export function AppShell({
 
           <div className="flex items-center gap-4 shrink-0">
             <LanguageSwitcher language={language} onChange={onLanguageChange} />
-            {activeSection !== 'add' && (
-              <button
-                type="button"
-                onClick={() => onNavigate('add')}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0"
-              >
-                <Plus size={16} />
-                <span>{dict.nav.addExpense}</span>
-              </button>
-            )}
           </div>
         </header>
 

@@ -8,7 +8,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
-import { Check, CreditCard, FolderKanban } from 'lucide-react';
+import { AlertTriangle, Check, CreditCard, FolderKanban } from 'lucide-react';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { resolveCategoryName, resolvePaymentMethodName } from '../i18n';
 import type { TranslationDictionary } from '../i18n/types';
@@ -19,6 +19,7 @@ import type {
   Currency,
   Language,
   PaymentMethod,
+  SubscriptionStatusInfo,
   TransactionType,
 } from '../types/budget';
 import { isCategoryForTransactionType } from '../utils/categoryType';
@@ -36,6 +37,7 @@ interface AddExpensePageProps {
   primaryCurrency: Currency;
   todayISO: string;
   language: Language;
+  subscriptionStatus?: SubscriptionStatusInfo | null;
   dict: TranslationDictionary;
   onSaveExpense: (input: CreateExpenseInput) => Promise<boolean> | boolean | void;
   onNavigate: (section: AppSection) => void;
@@ -47,6 +49,7 @@ export function AddExpensePage({
   primaryCurrency,
   todayISO,
   language,
+  subscriptionStatus,
   dict,
   onSaveExpense,
   onNavigate,
@@ -142,9 +145,17 @@ export function AddExpensePage({
     amountInputRef.current?.focus();
   };
 
+  const isFreeLimitReached = Boolean(
+    subscriptionStatus && !subscriptionStatus.canCreateTransaction
+  );
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
+    if (isFreeLimitReached) {
+      setError(dict.plan.limitReachedToast);
+      return;
+    }
     setError('');
 
     const parsed = parseMoneyInput(amountRaw, primaryCurrency);
@@ -188,19 +199,60 @@ export function AddExpensePage({
     }
   };
 
-  const cannotSave = filteredCategories.length === 0 || paymentMethods.length === 0;
+  const cannotSave =
+    filteredCategories.length === 0 || paymentMethods.length === 0 || isFreeLimitReached;
   const isIncome = transactionType === 'income';
 
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="mb-5">
-        <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-          {isIncome ? dict.expenseForm.addIncomeTitle : dict.expenseForm.addTitle}
-        </h2>
-        <p className="mt-1 text-sm text-slate-500">
-          {isIncome ? dict.expenseForm.addIncomeSubtitle : dict.expenseForm.addSubtitle}
-        </p>
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+            {isIncome ? dict.expenseForm.addIncomeTitle : dict.expenseForm.addTitle}
+          </h2>
+          <p className="mt-1 text-sm text-slate-500">
+            {isIncome ? dict.expenseForm.addIncomeSubtitle : dict.expenseForm.addSubtitle}
+          </p>
+        </div>
+
+        {subscriptionStatus && !subscriptionStatus.isPaidActive && (
+          <div
+            className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+              isFreeLimitReached
+                ? 'border-amber-300 bg-amber-50 text-amber-900'
+                : 'border-slate-200 bg-white text-slate-700'
+            }`}
+          >
+            <span>{dict.plan.freeName}</span>
+            <span className="text-slate-300" aria-hidden="true">
+              ·
+            </span>
+            <span className="font-mono-tabular">
+              {subscriptionStatus.usedThisMonth} / {subscriptionStatus.monthlyLimit ?? 30}
+            </span>
+          </div>
+        )}
       </div>
+
+      {isFreeLimitReached && (
+        <div
+          role="alert"
+          className="mb-5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-700" />
+            <div className="space-y-1.5">
+              <div className="font-semibold">{dict.plan.limitReachedTitle}</div>
+              <p className="text-xs leading-relaxed text-amber-900">
+                {dict.plan.limitReachedDescription}
+              </p>
+              <p className="text-xs font-medium text-amber-900">
+                {dict.plan.limitReachedResetNote} {dict.plan.limitReachedContactAdmin}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {filteredCategories.length === 0 && (
         <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">

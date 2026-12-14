@@ -13,6 +13,7 @@ export interface TranslationDictionary {
     categories: string;
     paymentMethods: string;
     settings: string;
+    admin: string;
     quickAdd: string;
   };
   transactionTypes: Record<TransactionType, string>;
@@ -275,6 +276,96 @@ export interface TranslationDictionary {
       userAlreadyRegistered: string;
       genericAuthError: string;
       bootstrapFailed: string;
+    };
+  };
+  plan: {
+    sectionTitle: string;
+    freeName: string;
+    paidName: string;
+    unlimitedLabel: string;
+    monthlyUsageLabel: string;
+    expiresAtLabel: string;
+    freeBadgeHint: string;
+    paidBadgeHint: string;
+    limitReachedTitle: string;
+    limitReachedDescription: string;
+    limitReachedResetNote: string;
+    limitReachedContactAdmin: string;
+    limitReachedToast: string;
+    openAdminButton: string;
+  };
+  admin: {
+    title: string;
+    subtitle: string;
+    refreshButton: string;
+    loading: string;
+    forbiddenMessage: string;
+    migrationMissingMessage: string;
+    stats: {
+      totalUsers: string;
+      freeUsers: string;
+      paidUsers: string;
+      totalTransactions: string;
+      currentMonthTransactions: string;
+    };
+    filters: {
+      searchPlaceholder: string;
+      all: string;
+      free: string;
+      paid: string;
+      noUsersFound: string;
+    };
+    table: {
+      user: string;
+      registeredAt: string;
+      plan: string;
+      monthOps: string;
+      totalOps: string;
+      expiresAt: string;
+      status: string;
+      actions: string;
+      manageButton: string;
+      ownerTag: string;
+      noExpiry: string;
+    };
+    statuses: {
+      active: string;
+      expired: string;
+      free: string;
+    };
+    pagination: {
+      showing: string;
+      of: string;
+      prev: string;
+      next: string;
+    };
+    modal: {
+      title: string;
+      emailLabel: string;
+      nameLabel: string;
+      currentPlanLabel: string;
+      monthOpsLabel: string;
+      totalOpsLabel: string;
+      registeredAtLabel: string;
+      expiresAtLabel: string;
+      assignFreeButton: string;
+      assignPaidTitle: string;
+      assignPaid30: string;
+      assignPaid90: string;
+      assignPaid365: string;
+      customExpiryTitle: string;
+      customExpiryButton: string;
+      extendTitle: string;
+      extend30: string;
+      extend90: string;
+      extend365: string;
+      invalidDateError: string;
+    };
+    toasts: {
+      updatedToFree: string;
+      updatedToPaid: string;
+      extendedPaid: string;
+      updateFailed: string;
     };
   };
 }

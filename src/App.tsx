@@ -4,6 +4,7 @@ import { ExpenseFormModal } from './components/ExpenseFormModal';
 import { ToastContainer } from './components/ToastContainer';
 import { useEasyBudget } from './hooks/useEasyBudget';
 import { AddExpensePage } from './pages/AddExpensePage';
+import { AdminPage } from './pages/AdminPage';
 import { AuthPage } from './pages/AuthPage';
 import { CategoriesPage } from './pages/CategoriesPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -18,13 +19,17 @@ export default function App() {
     sessionUserEmail,
     bootstrapError,
     db,
+    subscriptionStatus,
+    isOwner,
     dict,
     language,
     primaryCurrency,
     activeSection,
     setActiveSection,
     toasts,
+    pushToast,
     dismissToast,
+    refreshSubscriptionStatus,
     periodPreset,
     setPeriodPreset,
     customRange,
@@ -161,6 +166,7 @@ export default function App() {
         primaryCurrency={primaryCurrency}
         householdName={db.household.name}
         userEmail={sessionUserEmail}
+        isOwner={isOwner}
         onSignOut={signOut}
         dict={dict}
       >
@@ -204,6 +210,7 @@ export default function App() {
             primaryCurrency={primaryCurrency}
             todayISO={todayISO}
             language={language}
+            subscriptionStatus={subscriptionStatus}
             dict={dict}
             onSaveExpense={addExpense}
             onNavigate={setActiveSection}
@@ -260,6 +267,8 @@ export default function App() {
             totalTransactionsCount={db.transactions.length}
             userEmail={sessionUserEmail}
             isCloudMode={supabaseConfigured}
+            isOwner={isOwner}
+            subscriptionStatus={subscriptionStatus}
             dict={dict}
             onLanguageChange={setLanguage}
             onCurrencyChange={setPrimaryCurrency}
@@ -270,6 +279,16 @@ export default function App() {
             onClearDemo={clearDemoTransactions}
             onRestoreDemo={restoreDemoTransactions}
             onSignOut={signOut}
+          />
+        )}
+
+        {activeSection === 'admin' && isOwner && (
+          <AdminPage
+            currentUserId={db.user.id}
+            language={language}
+            dict={dict}
+            onNotify={pushToast}
+            onOwnSubscriptionChanged={refreshSubscriptionStatus}
           />
         )}
       </AppShell>

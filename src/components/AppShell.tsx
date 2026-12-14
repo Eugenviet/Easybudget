@@ -8,6 +8,7 @@ import {
   Plus,
   PlusCircle,
   Settings,
+  ShieldCheck,
   Wallet,
 } from 'lucide-react';
 import type { TranslationDictionary } from '../i18n/types';
@@ -22,6 +23,7 @@ interface AppShellProps {
   primaryCurrency: Currency;
   householdName: string;
   userEmail?: string;
+  isOwner?: boolean;
   onSignOut?: () => void;
   dict: TranslationDictionary;
   children: ReactNode;
@@ -35,6 +37,7 @@ export function AppShell({
   primaryCurrency,
   householdName,
   userEmail,
+  isOwner = false,
   onSignOut,
   dict,
   children,
@@ -50,6 +53,7 @@ export function AppShell({
     { id: 'categories', label: dict.nav.categories, icon: FolderKanban },
     { id: 'paymentMethods', label: dict.nav.paymentMethods, icon: CreditCard },
     { id: 'settings', label: dict.nav.settings, icon: Settings },
+    ...(isOwner ? [{ id: 'admin' as AppSection, label: dict.nav.admin, icon: ShieldCheck }] : []),
   ];
 
   const currentNavLabel =
@@ -150,6 +154,21 @@ export function AppShell({
           </button>
 
           <div className="flex items-center gap-2 shrink-0">
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => onNavigate('admin')}
+                className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${
+                  activeSection === 'admin'
+                    ? 'border-emerald-600 bg-emerald-50 text-emerald-700'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+                aria-label={dict.nav.admin}
+                title={dict.nav.admin}
+              >
+                <ShieldCheck size={17} />
+              </button>
+            )}
             <span className="font-mono-tabular text-xs font-medium text-slate-500">
               {primaryCurrency}
             </span>

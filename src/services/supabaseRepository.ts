@@ -9,8 +9,10 @@ import type {
   Language,
   PaymentMethod,
   Profile,
+  SubscriptionStatusInfo,
   Transaction,
 } from '../types/budget';
+import { buildFallbackSubscriptionStatus } from '../utils/planQuota';
 import {
   mapCategoryFromRow,
   mapCategoryToRow,
@@ -25,7 +27,7 @@ import {
   mapPaymentMethodFromRow,
   mapPaymentMethodToRow,
   mapProfileFromRow,
-  mapProfileToRow,
+  mapProfileToWriteRow,
   mapTransactionFromRow,
   mapTransactionToRow,
   type CategoryRow,
@@ -62,9 +64,14 @@ export class SupabaseBudgetRepository {
     return data ? mapProfileFromRow(data) : null;
   }
 
-  async upsertProfile(profile: Profile): Promise<Profile> {
+  async upsertProfile(profile: {
+    id: string;
+    email: string;
+    displayName: string;
+    createdAt: string;
+  }): Promise<Profile> {
     const client = requireSupabaseClient();
-    const row = mapProfileToRow(profile);
+    const row = mapProfileToWriteRow(profile);
     const { data, error } = await client
       .from('profiles')
       .upsert(row, { onConflict: 'id' })
@@ -73,6 +80,34 @@ export class SupabaseBudgetRepository {
 
     if (error) throw error;
     return mapProfileFromRow(data);
+  }
+
+  async getMySubscriptionStatus(fallbackProfile?: Profile): Promise<SubscriptionStatusInfo> {
+    const client = requireSupabaseClient();
+    const { data, error } = await client.rpc('get_my_subscription_status');
+
+    if (error) {
+      const code = (error as { code?: string }).code;
+      const msg = error.message ?? '';
+      const isMissingRpc =
+        code === '42883' ||
+        code === 'PGRST202' ||
+        /could not find the function|function .* does not exist/i.test(msg);
+
+      if (isMissingRpc && fallbackProfile) {
+        return buildFallbackSubscriptionStatus(fallbackProfile, 0);
+      }
+      throw error;
+    }
+
+    const payload = data as SubscriptionStatusInfo | null;
+    if (!payload) {
+      return buildFallbackSubscriptionStatus(
+        fallbackProfile ?? { role: 'user', plan: 'free', subscriptionExpiresAt: null },
+        0
+      );
+    }
+    return payload;
   }
 
   // --- Households & Membership ---

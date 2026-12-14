@@ -11,7 +11,9 @@ import type {
   HouseholdSettings,
   Language,
   Profile,
+  SubscriptionStatusInfo,
 } from '../types/budget';
+import { getCanonicalMonthKey, buildFallbackSubscriptionStatus } from '../utils/planQuota';
 import { mapHouseholdFromRow, type HouseholdRow } from './supabaseMappers';
 import { supabaseRepository, type HouseholdBundle } from './supabaseRepository';
 
@@ -71,6 +73,7 @@ export class HouseholdBootstrapError extends Error {
 
 export interface BootstrapResult extends HouseholdBundle {
   profile: Profile;
+  subscriptionStatus: SubscriptionStatusInfo;
   createdNewHousehold: boolean;
 }
 
@@ -286,16 +289,23 @@ async function executeBootstrap(
     );
   }
 
-  // 4. Load complete household bundle
-  const bundle = await runStep(
-    'bundle_load',
-    () => supabaseRepository.loadHouseholdBundle(householdId),
-    householdId
-  );
+  // 4. Load complete household bundle and live subscription/quota status
+  const [bundle, rawSubscriptionStatus] = await Promise.all([
+    runStep('bundle_load', () => supabaseRepository.loadHouseholdBundle(householdId), householdId),
+    supabaseRepository.getMySubscriptionStatus(profile).catch(() => null),
+  ]);
+
+  const monthKey = getCanonicalMonthKey();
+  const fallbackMonthCount = bundle.transactions.filter(
+    (tx) => tx.createdAt.slice(0, 7) === monthKey
+  ).length;
+  const subscriptionStatus =
+    rawSubscriptionStatus ?? buildFallbackSubscriptionStatus(profile, fallbackMonthCount);
 
   return {
     ...bundle,
     profile,
+    subscriptionStatus,
     createdNewHousehold,
   };
 }

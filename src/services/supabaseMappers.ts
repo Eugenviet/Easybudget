@@ -11,13 +11,25 @@ import type {
   PaymentMethod,
   PaymentMethodType,
   Profile,
+  SubscriptionPlan,
   Transaction,
   TransactionType,
+  UserRole,
 } from '../types/budget';
 
 // --- Database row types (snake_case, matching Supabase schema) ---
 
 export interface ProfileRow {
+  id: string; // UUID
+  email: string;
+  display_name: string;
+  role?: UserRole;
+  plan?: SubscriptionPlan;
+  subscription_expires_at?: string | null;
+  created_at: string;
+}
+
+export interface ProfileWriteRow {
   id: string; // UUID
   email: string;
   display_name: string;
@@ -98,15 +110,25 @@ export interface TransactionRow {
 // --- Row -> Domain Mappers ---
 
 export function mapProfileFromRow(row: ProfileRow): Profile {
+  const role: UserRole = row.role === 'owner' ? 'owner' : 'user';
+  const plan: SubscriptionPlan = row.plan === 'paid' ? 'paid' : 'free';
   return {
     id: row.id,
     email: row.email,
     displayName: row.display_name,
+    role,
+    plan,
+    subscriptionExpiresAt: row.subscription_expires_at ?? null,
     createdAt: row.created_at,
   };
 }
 
-export function mapProfileToRow(profile: Profile): ProfileRow {
+export function mapProfileToWriteRow(profile: {
+  id: string;
+  email: string;
+  displayName: string;
+  createdAt: string;
+}): ProfileWriteRow {
   return {
     id: profile.id,
     email: profile.email,

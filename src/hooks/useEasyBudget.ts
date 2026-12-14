@@ -32,11 +32,13 @@ import type {
   Language,
   PaymentMethod,
   PeriodPreset,
+  SubscriptionStatusInfo,
   ToastMessage,
   Transaction,
   TransactionFilters,
   TransactionType,
 } from '../types/budget';
+import { supabaseRepository } from '../services/supabaseRepository';
 import { computeDashboardAnalytics, filterAndSortTransactions } from '../utils/analytics';
 import { exportTransactionsToCsv } from '../utils/csvExport';
 import { getDateRangeForPreset, getTodayISO, type DateRange } from '../utils/dates';
@@ -70,10 +72,13 @@ export function useEasyBudget() {
     supabaseConfigured ? 'loading' : 'unauthenticated'
   );
   const [db, setDb] = useState<BudgetDatabaseState | null>(null);
+  const [subscriptionStatus, setSubscriptionStatus] = useState<SubscriptionStatusInfo | null>(
+    null
+  );
   const [sessionUserEmail, setSessionUserEmail] = useState<string>('');
   const [bootstrapError, setBootstrapError] = useState<BootstrapDiagnostic | null>(null);
 
-  const [activeSection, setActiveSection] = useState<AppSection>('dashboard');
+  const [activeSection, setActiveSectionState] = useState<AppSection>('dashboard');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   // Dashboard period state
@@ -122,10 +127,24 @@ export function useEasyBudget() {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
+  const isOwner = db?.user.role === 'owner' || subscriptionStatus?.role === 'owner';
+
+  const setActiveSection = useCallback(
+    (section: AppSection) => {
+      if (section === 'admin' && !isOwner) {
+        setActiveSectionState('dashboard');
+        return;
+      }
+      setActiveSectionState(section);
+    },
+    [isOwner]
+  );
+
   const applyBootstrapResult = useCallback((result: BootstrapResult) => {
     const nextState = bootstrapResultToDatabaseState(result);
     loadedUserIdRef.current = result.profile.id;
     setDb(nextState);
+    setSubscriptionStatus(result.subscriptionStatus);
     setSessionUserEmail(result.profile.email);
     setUiLanguage(result.settings.language);
     saveUiLanguage(result.settings.language);
@@ -136,10 +155,11 @@ export function useEasyBudget() {
   const clearAuthenticatedMemory = useCallback(() => {
     loadedUserIdRef.current = null;
     setDb(null);
+    setSubscriptionStatus(null);
     setSessionUserEmail('');
     setBootstrapError(null);
     setEditingTransaction(null);
-    setActiveSection('dashboard');
+    setActiveSectionState('dashboard');
     setAuthStatus('unauthenticated');
   }, []);
 
@@ -297,8 +317,13 @@ export function useEasyBudget() {
             sourceFile: err.sourceFile,
             code: err.code,
             isRlsError: err.isRlsError,
+            isPlanLimitError: err.isPlanLimitError,
             message: err.message,
           });
+          if (err.isPlanLimitError) {
+            pushToast(dict.plan.limitReachedToast, 'error');
+            return false;
+          }
           const prefix = err.isRlsError ? `${dict.auth.rlsErrorHint} ` : '';
           pushToast(
             `${prefix}[${err.operation} · ${err.sourceFile}] ${err.message}`,
@@ -314,8 +339,40 @@ export function useEasyBudget() {
         pendingOperationsRef.current.delete(opKey);
       }
     },
-    [dict.auth.rlsErrorHint, dict.common.operationFailed, pushToast]
+    [dict.auth.rlsErrorHint, dict.common.operationFailed, dict.plan.limitReachedToast, pushToast]
   );
+
+  const refreshSubscriptionStatus = useCallback(async () => {
+    const currentDb = dbRef.current;
+    if (!currentDb || !supabaseConfigured) return;
+    try {
+      const freshStatus = await supabaseRepository.getMySubscriptionStatus({
+        id: currentDb.user.id,
+        email: currentDb.user.email,
+        displayName: currentDb.user.displayName,
+        role: currentDb.user.role ?? 'user',
+        plan: currentDb.user.plan ?? 'free',
+        subscriptionExpiresAt: currentDb.user.subscriptionExpiresAt ?? null,
+        createdAt: currentDb.user.createdAt,
+      });
+      setSubscriptionStatus(freshStatus);
+      setDb((prev) =>
+        prev
+          ? {
+              ...prev,
+              user: {
+                ...prev.user,
+                role: freshStatus.role,
+                plan: freshStatus.storedPlan,
+                subscriptionExpiresAt: freshStatus.subscriptionExpiresAt,
+              },
+            }
+          : prev
+      );
+    } catch (err) {
+      console.error('[EasyBudget refreshSubscriptionStatus error]', err);
+    }
+  }, [supabaseConfigured]);
 
   const setLanguage = useCallback(
     async (nextLang: Language): Promise<boolean> => {
@@ -370,7 +427,7 @@ export function useEasyBudget() {
   const addExpense = useCallback(
     async (input: CreateExpenseInput): Promise<boolean> => {
       const txType = input.type ?? 'expense';
-      return runCloudMutation(
+      const ok = await runCloudMutation(
         'tx:add',
         (current) => cloudBudgetService.addExpense(current, input),
         () =>
@@ -378,8 +435,15 @@ export function useEasyBudget() {
             ? dict.expenseForm.toasts.createdIncome
             : dict.expenseForm.toasts.created
       );
+      void refreshSubscriptionStatus();
+      return ok;
     },
-    [dict.expenseForm.toasts.created, dict.expenseForm.toasts.createdIncome, runCloudMutation]
+    [
+      dict.expenseForm.toasts.created,
+      dict.expenseForm.toasts.createdIncome,
+      refreshSubscriptionStatus,
+      runCloudMutation,
+    ]
   );
 
   const updateExpense = useCallback(
@@ -613,13 +677,17 @@ export function useEasyBudget() {
     sessionUserEmail,
     bootstrapError,
     db,
+    subscriptionStatus,
+    isOwner,
     dict,
     language,
     primaryCurrency,
     activeSection,
     setActiveSection,
     toasts,
+    pushToast,
     dismissToast,
+    refreshSubscriptionStatus,
     periodPreset,
     setPeriodPreset,
     customRange,

@@ -12,7 +12,14 @@ export type AppSection =
   | 'history'
   | 'categories'
   | 'paymentMethods'
-  | 'settings';
+  | 'settings'
+  | 'admin';
+
+export type UserRole = 'user' | 'owner';
+
+export type SubscriptionPlan = 'free' | 'paid';
+
+export type AdminSubscriptionState = 'active' | 'expired' | 'free';
 
 export type PeriodPreset =
   | 'today'
@@ -27,6 +34,9 @@ export interface User {
   id: string;
   email: string;
   displayName: string;
+  role?: UserRole;
+  plan?: SubscriptionPlan;
+  subscriptionExpiresAt?: string | null;
   createdAt: string;
 }
 
@@ -151,7 +161,52 @@ export interface Profile {
   id: string; // UUID matching auth.users.id
   email: string;
   displayName: string;
+  role: UserRole;
+  plan: SubscriptionPlan;
+  subscriptionExpiresAt: string | null;
   createdAt: string;
+}
+
+export interface SubscriptionStatusInfo {
+  role: UserRole;
+  storedPlan: SubscriptionPlan;
+  effectivePlan: SubscriptionPlan;
+  isPaidActive: boolean;
+  subscriptionExpiresAt: string | null;
+  currentMonthKey: string;
+  usedThisMonth: number;
+  monthlyLimit: number | null;
+  remainingThisMonth: number | null;
+  canCreateTransaction: boolean;
+  serverNow: string;
+}
+
+export interface AdminDashboardStats {
+  totalUsers: number;
+  freeUsers: number;
+  paidUsers: number;
+  totalTransactions: number;
+  currentMonthTransactions: number;
+  currentMonthKey: string;
+}
+
+export interface AdminUserSummary {
+  id: string;
+  email: string;
+  displayName: string;
+  createdAt: string;
+  role: UserRole;
+  storedPlan: SubscriptionPlan;
+  effectivePlan: SubscriptionPlan;
+  subscriptionExpiresAt: string | null;
+  subscriptionStatus: AdminSubscriptionState;
+  currentMonthTransactions: number;
+  totalTransactions: number;
+}
+
+export interface AdminUsersPayload {
+  stats: AdminDashboardStats;
+  users: AdminUserSummary[];
 }
 
 export interface HouseholdUser {

@@ -1,5 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ChevronRight, CreditCard, Database, Download, FolderKanban, LogOut, Trash2, Users } from 'lucide-react';
+import {
+  ChevronRight,
+  CreditCard,
+  Crown,
+  Database,
+  Download,
+  FolderKanban,
+  LogOut,
+  ShieldCheck,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import type { TranslationDictionary } from '../i18n/types';
 import type {
@@ -7,6 +18,7 @@ import type {
   Currency,
   FamilyMember,
   Language,
+  SubscriptionStatusInfo,
 } from '../types/budget';
 
 interface SettingsPageProps {
@@ -18,6 +30,8 @@ interface SettingsPageProps {
   totalTransactionsCount: number;
   userEmail?: string;
   isCloudMode?: boolean;
+  isOwner?: boolean;
+  subscriptionStatus?: SubscriptionStatusInfo | null;
   dict: TranslationDictionary;
   onLanguageChange: (lang: Language) => Promise<boolean> | boolean | void;
   onCurrencyChange: (currency: Currency) => Promise<boolean> | boolean | void;
@@ -41,6 +55,8 @@ export function SettingsPage({
   totalTransactionsCount,
   userEmail,
   isCloudMode = false,
+  isOwner = false,
+  subscriptionStatus,
   dict,
   onLanguageChange,
   onCurrencyChange,
@@ -86,6 +102,18 @@ export function SettingsPage({
     }
   };
 
+  const formatExpiry = (iso: string | null | undefined) => {
+    if (!iso) return '—';
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return '—';
+    const locale = language === 'ru' ? 'ru-RU' : language === 'vi' ? 'vi-VN' : 'en-US';
+    return new Intl.DateTimeFormat(locale, {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }).format(dt);
+  };
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
@@ -94,6 +122,69 @@ export function SettingsPage({
         </h2>
         <p className="mt-1 text-sm text-slate-500">{dict.settingsPage.subtitle}</p>
       </div>
+
+      {/* Subscription Plan & Admin Entry */}
+      {isCloudMode && subscriptionStatus && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h3 className="text-base font-semibold text-slate-900">
+                  {dict.plan.sectionTitle}
+                </h3>
+                {subscriptionStatus.isPaidActive ? (
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold text-white">
+                    <Crown size={12} />
+                    <span>{dict.plan.paidName}</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                    {dict.plan.freeName}
+                  </span>
+                )}
+              </div>
+
+              {subscriptionStatus.isPaidActive ? (
+                <p className="mt-1.5 text-sm text-slate-600">
+                  {dict.plan.unlimitedLabel}
+                  {subscriptionStatus.subscriptionExpiresAt && (
+                    <>
+                      {' · '}
+                      <span className="font-medium text-slate-800">
+                        {dict.plan.expiresAtLabel}:{' '}
+                        {formatExpiry(subscriptionStatus.subscriptionExpiresAt)}
+                      </span>
+                    </>
+                  )}
+                </p>
+              ) : (
+                <div className="mt-1.5 space-y-1 text-sm text-slate-600">
+                  <p>
+                    {dict.plan.monthlyUsageLabel}:{' '}
+                    <span className="font-mono-tabular font-semibold text-slate-900">
+                      {subscriptionStatus.usedThisMonth} / {subscriptionStatus.monthlyLimit ?? 30}
+                    </span>
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {dict.plan.limitReachedResetNote} {dict.plan.limitReachedContactAdmin}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => onNavigate('admin')}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-slate-800 whitespace-nowrap shrink-0"
+              >
+                <ShieldCheck size={16} />
+                <span>{dict.plan.openAdminButton}</span>
+              </button>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Language & Currency */}
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">

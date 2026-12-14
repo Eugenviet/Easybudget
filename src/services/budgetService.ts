@@ -355,13 +355,16 @@ export class CloudOperationError extends Error {
   readonly sourceFile: string;
   readonly code?: string;
   readonly isRlsError: boolean;
+  readonly isPlanLimitError: boolean;
 
   constructor(operation: string, cause: unknown, sourceFile = 'src/services/supabaseRepository.ts') {
     const pg = (cause ?? {}) as { code?: string; message?: string };
     const message = cause instanceof Error ? cause.message : pg.message || 'Unknown database error';
+    const isPlanLimitError = /FREE_MONTHLY_LIMIT_REACHED/i.test(message);
     const isRlsError =
-      pg.code === '42501' ||
-      /row-level security|permission denied|violates row-level security/i.test(message);
+      !isPlanLimitError &&
+      (pg.code === '42501' ||
+        /row-level security|permission denied|violates row-level security/i.test(message));
 
     super(message);
     this.name = 'CloudOperationError';
@@ -369,6 +372,7 @@ export class CloudOperationError extends Error {
     this.sourceFile = sourceFile;
     this.code = pg.code;
     this.isRlsError = isRlsError;
+    this.isPlanLimitError = isPlanLimitError;
   }
 }
 

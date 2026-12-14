@@ -36,7 +36,6 @@ export default function App() {
     setCustomRange,
     historyFilters,
     setHistoryFilters,
-    resetHistoryFilters,
     editingTransaction,
     setEditingTransaction,
     hasDemoTransactions,
@@ -155,12 +154,26 @@ export default function App() {
     );
   }
 
+  const handleNavigate = (section: Parameters<typeof setActiveSection>[0]) => {
+    if (section === 'history') {
+      setHistoryFilters((prev) => ({
+        ...prev,
+        type: 'all',
+        dateFrom: '',
+        dateTo: '',
+        categoryId: '',
+        paymentMethodId: '',
+      }));
+    }
+    setActiveSection(section);
+  };
+
   // 4. Authenticated & household loaded -> render full EasyBudget workspace
   return (
     <>
       <AppShell
         activeSection={activeSection}
-        onNavigate={setActiveSection}
+        onNavigate={handleNavigate}
         language={language}
         onLanguageChange={setLanguage}
         primaryCurrency={primaryCurrency}
@@ -184,7 +197,7 @@ export default function App() {
             dict={dict}
             onPeriodChange={setPeriodPreset}
             onCustomRangeChange={setCustomRange}
-            onNavigate={setActiveSection}
+            onNavigate={handleNavigate}
             onCategoryClick={openCategoryInHistory}
             onEditTransaction={setEditingTransaction}
             onClearDemo={clearDemoTransactions}
@@ -226,10 +239,8 @@ export default function App() {
             language={language}
             dict={dict}
             onFiltersChange={setHistoryFilters}
-            onResetFilters={resetHistoryFilters}
             onEditTransaction={setEditingTransaction}
             onDeleteTransaction={deleteExpense}
-            onExportCsv={exportCsv}
           />
         )}
 

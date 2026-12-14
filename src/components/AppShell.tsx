@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react';
 import {
-  CreditCard,
-  FolderKanban,
   History,
   LayoutDashboard,
   LogOut,
@@ -48,16 +46,27 @@ export function AppShell({
     icon: typeof LayoutDashboard;
   }> = [
     { id: 'dashboard', label: dict.nav.dashboard, icon: LayoutDashboard },
-    { id: 'add', label: dict.nav.addExpense, icon: PlusCircle },
     { id: 'history', label: dict.nav.history, icon: History },
-    { id: 'categories', label: dict.nav.categories, icon: FolderKanban },
-    { id: 'paymentMethods', label: dict.nav.paymentMethods, icon: CreditCard },
+    { id: 'add', label: dict.nav.addExpense, icon: PlusCircle },
     { id: 'settings', label: dict.nav.settings, icon: Settings },
     ...(isOwner ? [{ id: 'admin' as AppSection, label: dict.nav.admin, icon: ShieldCheck }] : []),
   ];
 
-  const currentNavLabel =
-    navItems.find((item) => item.id === activeSection)?.label ?? dict.nav.dashboard;
+  const sectionLabels: Record<AppSection, string> = {
+    dashboard: dict.nav.dashboard,
+    add: dict.nav.addExpense,
+    history: dict.nav.history,
+    categories: dict.nav.categories,
+    paymentMethods: dict.nav.paymentMethods,
+    settings: dict.nav.settings,
+    admin: dict.nav.admin,
+  };
+
+  const currentNavLabel = sectionLabels[activeSection] ?? dict.nav.dashboard;
+  const isSettingsSection =
+    activeSection === 'settings' ||
+    activeSection === 'categories' ||
+    activeSection === 'paymentMethods';
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 md:flex">
@@ -86,7 +95,8 @@ export function AppShell({
         <nav className="flex-1 space-y-1 px-3 py-2" aria-label="Primary Navigation">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = activeSection === item.id;
+            const isActive =
+              item.id === 'settings' ? isSettingsSection : activeSection === item.id;
             return (
               <button
                 key={item.id}
@@ -218,7 +228,7 @@ export function AppShell({
         className="fixed right-0 bottom-0 left-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md pb-safe md:hidden"
         aria-label="Mobile Navigation"
       >
-        <div className="grid h-16 grid-cols-5 items-center px-1">
+        <div className="grid h-16 grid-cols-4 items-center px-1">
           <button
             type="button"
             onClick={() => onNavigate('dashboard')}
@@ -268,24 +278,9 @@ export function AppShell({
 
           <button
             type="button"
-            onClick={() => onNavigate('categories')}
-            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg transition-colors ${
-              activeSection === 'categories' || activeSection === 'paymentMethods'
-                ? 'text-emerald-600'
-                : 'text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            <FolderKanban size={20} />
-            <span className="max-w-full truncate px-1 text-[10px] font-medium">
-              {dict.nav.categories}
-            </span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => onNavigate('settings')}
             className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg transition-colors ${
-              activeSection === 'settings'
+              isSettingsSection
                 ? 'text-emerald-600'
                 : 'text-slate-500 hover:text-slate-900'
             }`}

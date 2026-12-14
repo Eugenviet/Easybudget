@@ -223,11 +223,11 @@ export const ru: TranslationDictionary = {
   },
   settingsPage: {
     title: 'Настройки',
-    subtitle: 'Язык, валюта кабинета, справочники и экспорт данных',
+    subtitle: 'Справочники, валюта и экспорт данных',
     languageSectionTitle: 'Язык интерфейса',
     languageSectionDesc: 'Переключается мгновенно и не зависит от выбранной валюты.',
-    currencySectionTitle: 'Основная валюта кабинета',
-    currencySectionDesc: 'Валюта по умолчанию для новых расходов и сводок на дашборде.',
+    currencySectionTitle: 'Основная валюта',
+    currencySectionDesc: 'Валюта по умолчанию для новых операций и сводок на дашборде.',
     currencyNoRecalcNote:
       'При смене основной валюты старые операции сохраняют свою исходную валюту без автоматического пересчёта.',
     householdSectionTitle: 'Финансовый кабинет',

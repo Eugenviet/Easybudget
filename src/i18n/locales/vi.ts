@@ -223,11 +223,11 @@ export const vi: TranslationDictionary = {
   },
   settingsPage: {
     title: 'Cài đặt',
-    subtitle: 'Ngôn ngữ, tiền tệ chính, danh mục và xuất dữ liệu',
+    subtitle: 'Danh mục, tiền tệ chính và xuất dữ liệu',
     languageSectionTitle: 'Ngôn ngữ giao diện',
     languageSectionDesc: 'Thay đổi ngay lập tức và độc lập với đơn vị tiền tệ.',
-    currencySectionTitle: 'Tiền tệ chính của sổ chi tiêu',
-    currencySectionDesc: 'Tiền tệ mặc định cho khoản chi mới và bảng tổng quan.',
+    currencySectionTitle: 'Tiền tệ chính',
+    currencySectionDesc: 'Tiền tệ mặc định cho giao dịch mới và bảng tổng quan.',
     currencyNoRecalcNote:
       'Khi thay đổi tiền tệ chính, các giao dịch cũ vẫn giữ nguyên đơn vị tiền tệ ban đầu và không tự động quy đổi.',
     householdSectionTitle: 'Không gian tài chính',

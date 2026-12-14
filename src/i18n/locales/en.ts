@@ -223,11 +223,11 @@ export const en: TranslationDictionary = {
   },
   settingsPage: {
     title: 'Settings',
-    subtitle: 'Interface language, primary currency, dictionaries, and export',
+    subtitle: 'Dictionaries, primary currency, and data export',
     languageSectionTitle: 'Interface Language',
     languageSectionDesc: 'Switches immediately without reloading and stays independent from currency.',
-    currencySectionTitle: 'Primary Workspace Currency',
-    currencySectionDesc: 'Default currency for new expenses and dashboard summaries.',
+    currencySectionTitle: 'Primary Currency',
+    currencySectionDesc: 'Default currency for new transactions and dashboard summaries.',
     currencyNoRecalcNote:
       'Changing the primary currency never recalculates older transactions—each record preserves its original currency.',
     householdSectionTitle: 'Financial Workspace',

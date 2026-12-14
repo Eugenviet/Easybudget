@@ -52,8 +52,6 @@ export default function App() {
     signOut,
     setLanguage,
     setPrimaryCurrency,
-    updateHouseholdName,
-    addFamilyMember,
     addExpense,
     updateExpense,
     deleteExpense,
@@ -64,7 +62,6 @@ export default function App() {
     updatePaymentMethod,
     togglePaymentMethodActive,
     clearDemoTransactions,
-    restoreDemoTransactions,
     openCategoryInHistory,
     exportCsv,
   } = useEasyBudget();
@@ -272,23 +269,14 @@ export default function App() {
           <SettingsPage
             language={language}
             primaryCurrency={primaryCurrency}
-            householdName={db.household.name}
-            familyMembers={db.familyMembers}
-            hasDemoTransactions={hasDemoTransactions}
-            totalTransactionsCount={db.transactions.length}
             userEmail={sessionUserEmail}
             isCloudMode={supabaseConfigured}
             isOwner={isOwner}
             subscriptionStatus={subscriptionStatus}
             dict={dict}
-            onLanguageChange={setLanguage}
             onCurrencyChange={setPrimaryCurrency}
-            onHouseholdNameSave={updateHouseholdName}
-            onAddFamilyMember={addFamilyMember}
             onNavigate={setActiveSection}
             onExportAllCsv={() => exportCsv(db.transactions)}
-            onClearDemo={clearDemoTransactions}
-            onRestoreDemo={restoreDemoTransactions}
             onSignOut={signOut}
           />
         )}

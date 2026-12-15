@@ -7,9 +7,9 @@ export const vi: TranslationDictionary = {
     primaryCurrencyLabel: 'Tiền tệ chính',
   },
   nav: {
-    dashboard: 'Tổng quan',
+    dashboard: 'Trang chủ',
     addExpense: 'Thêm giao dịch',
-    history: 'Lịch sử',
+    history: 'Giao dịch',
     categories: 'Danh mục',
     paymentMethods: 'Thanh toán',
     settings: 'Cài đặt',
@@ -70,7 +70,7 @@ export const vi: TranslationDictionary = {
     operationFailed: 'Không thể lưu thay đổi',
   },
   dashboard: {
-    title: 'Tổng quan',
+    title: 'Trang chủ',
     periodTotal: 'Chi tiêu trong kỳ',
     periodIncome: 'Thu nhập trong kỳ',
     periodExpense: 'Chi tiêu trong kỳ',
@@ -139,7 +139,7 @@ export const vi: TranslationDictionary = {
     },
   },
   history: {
-    title: 'Lịch sử giao dịch',
+    title: 'Giao dịch',
     subtitle: 'Tìm kiếm và chỉnh sửa các khoản thu và chi',
     searchPlaceholder: 'Tìm theo mô tả hoặc số tiền',
     filterTypeAll: 'Tất cả giao dịch',

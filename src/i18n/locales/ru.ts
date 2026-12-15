@@ -7,9 +7,9 @@ export const ru: TranslationDictionary = {
     primaryCurrencyLabel: 'Валюта кабинета',
   },
   nav: {
-    dashboard: 'Дашборд',
+    dashboard: 'Главная',
     addExpense: 'Добавить операцию',
-    history: 'История',
+    history: 'Операции',
     categories: 'Категории',
     paymentMethods: 'Оплата',
     settings: 'Настройки',
@@ -70,7 +70,7 @@ export const ru: TranslationDictionary = {
     operationFailed: 'Не удалось сохранить изменения',
   },
   dashboard: {
-    title: 'Дашборд',
+    title: 'Главная',
     periodTotal: 'Расходы за период',
     periodIncome: 'Доходы за период',
     periodExpense: 'Расходы за период',
@@ -139,7 +139,7 @@ export const ru: TranslationDictionary = {
     },
   },
   history: {
-    title: 'История операций',
+    title: 'Операции',
     subtitle: 'Поиск и редактирование доходов и расходов',
     searchPlaceholder: 'Поиск по описанию или сумме',
     filterTypeAll: 'Все операции',

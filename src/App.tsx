@@ -223,7 +223,7 @@ export default function App() {
             subscriptionStatus={subscriptionStatus}
             dict={dict}
             onSaveExpense={addExpense}
-            onNavigate={setActiveSection}
+            onNavigate={handleNavigate}
           />
         )}
 
@@ -236,6 +236,7 @@ export default function App() {
             language={language}
             dict={dict}
             onFiltersChange={setHistoryFilters}
+            onAddTransaction={() => handleNavigate('add')}
             onEditTransaction={setEditingTransaction}
             onDeleteTransaction={deleteExpense}
           />

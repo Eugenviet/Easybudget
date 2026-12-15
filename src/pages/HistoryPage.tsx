@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pencil, Search, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { resolveCategoryName, resolvePaymentMethodName } from '../i18n';
@@ -22,6 +22,7 @@ interface HistoryPageProps {
   language: Language;
   dict: TranslationDictionary;
   onFiltersChange: (next: TransactionFilters) => void;
+  onAddTransaction: () => void;
   onEditTransaction: (tx: Transaction) => void;
   onDeleteTransaction: (id: string) => Promise<boolean> | boolean | void;
 }
@@ -34,6 +35,7 @@ export function HistoryPage({
   language,
   dict,
   onFiltersChange,
+  onAddTransaction,
   onEditTransaction,
   onDeleteTransaction,
 }: HistoryPageProps) {
@@ -45,11 +47,31 @@ export function HistoryPage({
 
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-          {dict.history.title}
-        </h2>
-        <p className="mt-1 text-sm text-slate-500">{dict.history.subtitle}</p>
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+            {dict.history.title}
+          </h2>
+          <p className="mt-1 text-sm text-slate-500">{dict.history.subtitle}</p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onAddTransaction}
+          aria-label={dict.nav.addExpense}
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-sm transition-transform hover:bg-emerald-700 active:scale-95 md:hidden"
+        >
+          <Plus size={22} />
+        </button>
+
+        <button
+          type="button"
+          onClick={onAddTransaction}
+          className="hidden min-h-[44px] shrink-0 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 active:scale-[0.99] whitespace-nowrap md:inline-flex"
+        >
+          <Plus size={18} />
+          <span>{dict.nav.addExpense}</span>
+        </button>
       </div>
 
       {/* Search & Sort Bar */}

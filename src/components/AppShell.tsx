@@ -3,7 +3,6 @@ import {
   History,
   LayoutDashboard,
   LogOut,
-  Plus,
   Settings,
   ShieldCheck,
   Wallet,
@@ -78,18 +77,7 @@ export function AppShell({
           </span>
         </div>
 
-        <div className="p-4">
-          <button
-            type="button"
-            onClick={() => onNavigate('add')}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 active:scale-[0.99] whitespace-nowrap"
-          >
-            <Plus size={18} />
-            <span>{dict.nav.addExpense}</span>
-          </button>
-        </div>
-
-        <nav className="flex-1 space-y-1 px-3 py-2" aria-label="Primary Navigation">
+        <nav className="flex-1 space-y-1 px-3 py-4" aria-label="Primary Navigation">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive =
@@ -215,7 +203,7 @@ export function AppShell({
         className="fixed right-0 bottom-0 left-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md pb-safe md:hidden"
         aria-label="Mobile Navigation"
       >
-        <div className="grid h-16 grid-cols-4 items-center px-1">
+        <div className="grid h-16 grid-cols-3 items-center px-1">
           <button
             type="button"
             onClick={() => onNavigate('dashboard')}
@@ -243,23 +231,6 @@ export function AppShell({
             <History size={20} />
             <span className="max-w-full truncate px-1 text-[10px] font-medium">
               {dict.nav.history}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('add')}
-            className="flex min-h-[48px] flex-col items-center justify-center"
-            aria-label={dict.nav.addExpense}
-          >
-            <span
-              className={`flex h-11 w-11 items-center justify-center rounded-2xl shadow-sm transition-transform active:scale-95 ${
-                activeSection === 'add'
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-emerald-600 text-white'
-              }`}
-            >
-              <Plus size={22} />
             </span>
           </button>
 

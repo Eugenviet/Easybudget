@@ -7,9 +7,9 @@ export const en: TranslationDictionary = {
     primaryCurrencyLabel: 'Workspace currency',
   },
   nav: {
-    dashboard: 'Dashboard',
+    dashboard: 'Home',
     addExpense: 'Add Transaction',
-    history: 'History',
+    history: 'Transactions',
     categories: 'Categories',
     paymentMethods: 'Payments',
     settings: 'Settings',
@@ -70,7 +70,7 @@ export const en: TranslationDictionary = {
     operationFailed: 'Failed to save changes',
   },
   dashboard: {
-    title: 'Dashboard',
+    title: 'Home',
     periodTotal: 'Period expenses',
     periodIncome: 'Period income',
     periodExpense: 'Period expenses',
@@ -139,7 +139,7 @@ export const en: TranslationDictionary = {
     },
   },
   history: {
-    title: 'Transaction History',
+    title: 'Transactions',
     subtitle: 'Search and edit income and expenses',
     searchPlaceholder: 'Search by description or amount',
     filterTypeAll: 'All transactions',

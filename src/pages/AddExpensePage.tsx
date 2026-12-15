@@ -189,10 +189,10 @@ export function AddExpensePage({
       });
 
       if (ok !== false) {
-        // Reset amount and description only after confirmed save
+        // Reset amount and description only after confirmed save, then return to Operations list
         setAmountRaw('');
         setDescription('');
-        amountInputRef.current?.focus();
+        onNavigate('history');
       }
     } finally {
       setIsSubmitting(false);

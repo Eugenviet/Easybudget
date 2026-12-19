@@ -98,6 +98,9 @@ export interface TranslationDictionary {
     paymentMethodLabel: string;
     transferFromLabel: string;
     transferToLabel: string;
+    transferDirectionLabel: string;
+    transferBankToCash: string;
+    transferCashToBank: string;
     transferSwapButton: string;
     descriptionLabel: string;
     descriptionPlaceholder: string;

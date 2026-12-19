@@ -17,7 +17,6 @@ import type {
   Language,
   PaymentMethod,
   Transaction,
-  TransactionType,
 } from '../types/budget';
 import { isCategoryForTransactionType } from '../utils/categoryType';
 import {
@@ -27,6 +26,11 @@ import {
   multiplyMoneyInputByThousand,
   parseMoneyInput,
 } from '../utils/money';
+import {
+  detectTransferDirection,
+  resolveTransferAccountIds,
+  type TransferDirection,
+} from '../utils/transferAccounts';
 
 interface ExpenseFormModalProps {
   transaction: Transaction | null;
@@ -50,12 +54,11 @@ export function ExpenseFormModal({
   const amountInputRef = useRef<HTMLInputElement | null>(null);
   const nextCursorRef = useRef<number | null>(null);
 
-  const [transactionType, setTransactionType] = useState<TransactionType>('expense');
   const [amountRaw, setAmountRaw] = useState('');
   const [date, setDate] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [paymentMethodId, setPaymentMethodId] = useState('');
-  const [toPaymentMethodId, setToPaymentMethodId] = useState('');
+  const [transferDirection, setTransferDirection] = useState<TransferDirection>('bank_to_cash');
   const [description, setDescription] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -72,16 +75,15 @@ export function ExpenseFormModal({
 
   useEffect(() => {
     if (transaction) {
-      setTransactionType(transaction.type);
       setAmountRaw(formatMoneyInput(String(transaction.amount)));
       setDate(transaction.transactionDate);
       setCategoryId(transaction.categoryId);
       setPaymentMethodId(transaction.paymentMethodId);
-      const fallbackTo =
-        paymentMethods.find((pm) => pm.isActive && pm.id !== transaction.paymentMethodId)?.id ??
-        paymentMethods.find((pm) => pm.id !== transaction.paymentMethodId)?.id ??
-        '';
-      setToPaymentMethodId(transaction.toPaymentMethodId ?? fallbackTo);
+      setTransferDirection(
+        transaction.type === 'transfer'
+          ? detectTransferDirection(transaction, paymentMethods)
+          : 'bank_to_cash'
+      );
       setDescription(transaction.description);
       setError('');
     }
@@ -97,14 +99,13 @@ export function ExpenseFormModal({
   }, [amountRaw]);
 
   const selectableCategories = useMemo(() => {
-    if (!transaction || transactionType === 'transfer') return [];
+    if (!transaction || transaction.type === 'transfer') return [];
     const matching = categories.filter(
       (c) =>
-        isCategoryForTransactionType(c, transactionType) &&
+        isCategoryForTransactionType(c, transaction.type) &&
         (c.isActive || c.id === transaction.categoryId)
     );
     if (
-      transactionType === transaction.type &&
       transaction.categoryId &&
       !matching.some((c) => c.id === transaction.categoryId)
     ) {
@@ -114,55 +115,22 @@ export function ExpenseFormModal({
       }
     }
     return matching;
-  }, [categories, transaction, transactionType]);
+  }, [categories, transaction]);
+
+  const resolvedTransferAccounts = useMemo(
+    () =>
+      resolveTransferAccountIds(
+        transferDirection,
+        selectablePaymentMethods,
+        transaction
+      ),
+    [transferDirection, selectablePaymentMethods, transaction]
+  );
 
   if (!transaction) return null;
 
-  const handleTypeSwitch = (nextType: TransactionType) => {
-    if (nextType === transactionType) return;
-    setTransactionType(nextType);
-    setError('');
-
-    if (nextType === 'transfer') {
-      if (!toPaymentMethodId || toPaymentMethodId === paymentMethodId) {
-        const other = selectablePaymentMethods.find((pm) => pm.id !== paymentMethodId);
-        setToPaymentMethodId(other?.id ?? '');
-      }
-      return;
-    }
-
-    const nextMatching = categories.filter(
-      (c) =>
-        isCategoryForTransactionType(c, nextType) &&
-        (c.isActive || c.id === transaction.categoryId)
-    );
-    if (!nextMatching.some((c) => c.id === categoryId)) {
-      setCategoryId(nextMatching[0]?.id ?? '');
-    }
-  };
-
-  const handleFromChange = (nextFrom: string) => {
-    setError('');
-    if (nextFrom === toPaymentMethodId) {
-      const prevFrom = paymentMethodId;
-      setPaymentMethodId(nextFrom);
-      setToPaymentMethodId(
-        prevFrom && prevFrom !== nextFrom
-          ? prevFrom
-          : selectablePaymentMethods.find((pm) => pm.id !== nextFrom)?.id ?? ''
-      );
-      return;
-    }
-    setPaymentMethodId(nextFrom);
-  };
-
-  const handleSwapTransferAccounts = () => {
-    if (!paymentMethodId || !toPaymentMethodId || paymentMethodId === toPaymentMethodId) return;
-    setError('');
-    const prevFrom = paymentMethodId;
-    setPaymentMethodId(toPaymentMethodId);
-    setToPaymentMethodId(prevFrom);
-  };
+  const isTransfer = transaction.type === 'transfer';
+  const isIncome = transaction.type === 'income';
 
   const handleAmountChange = (e: ChangeEvent<HTMLInputElement>) => {
     const { value, cursor } = formatMoneyInputWithCursor(
@@ -196,7 +164,10 @@ export function ExpenseFormModal({
     amountInputRef.current?.focus();
   };
 
-  const isTransfer = transactionType === 'transfer';
+  const hasValidTransferAccounts =
+    Boolean(resolvedTransferAccounts.fromId) &&
+    Boolean(resolvedTransferAccounts.toId) &&
+    resolvedTransferAccounts.fromId !== resolvedTransferAccounts.toId;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -211,21 +182,37 @@ export function ExpenseFormModal({
       setError(dict.expenseForm.errors.requiredDate);
       return;
     }
+
+    if (isTransfer) {
+      const { fromId, toId } = resolvedTransferAccounts;
+      if (!fromId || !toId || fromId === toId) {
+        setError(dict.expenseForm.needTwoAccounts);
+        return;
+      }
+
+      setIsSubmitting(true);
+      try {
+        await onSave({
+          id: transaction.id,
+          type: 'transfer',
+          amount: parsed,
+          transactionDate: date,
+          categoryId: '',
+          paymentMethodId: fromId,
+          toPaymentMethodId: toId,
+          description,
+        });
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
     if (!paymentMethodId) {
       setError(dict.expenseForm.errors.requiredPaymentMethod);
       return;
     }
-
-    if (isTransfer) {
-      if (!toPaymentMethodId) {
-        setError(dict.expenseForm.errors.requiredToPaymentMethod);
-        return;
-      }
-      if (paymentMethodId === toPaymentMethodId) {
-        setError(dict.expenseForm.errors.sameTransferAccounts);
-        return;
-      }
-    } else if (!categoryId) {
+    if (!categoryId) {
       setError(dict.expenseForm.errors.requiredCategory);
       return;
     }
@@ -234,12 +221,11 @@ export function ExpenseFormModal({
     try {
       await onSave({
         id: transaction.id,
-        type: transactionType,
+        type: transaction.type,
         amount: parsed,
         transactionDate: date,
-        categoryId: isTransfer ? '' : categoryId,
+        categoryId,
         paymentMethodId,
-        toPaymentMethodId: isTransfer ? toPaymentMethodId : undefined,
         description,
       });
     } finally {
@@ -276,46 +262,48 @@ export function ExpenseFormModal({
             </div>
           )}
 
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-600">
-              {dict.expenseForm.typeLabel}
-            </label>
-            <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
-              <button
-                type="button"
-                onClick={() => handleTypeSwitch('expense')}
-                className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  transactionType === 'expense'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {dict.transactionTypes.expense}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTypeSwitch('income')}
-                className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  transactionType === 'income'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {dict.transactionTypes.income}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTypeSwitch('transfer')}
-                className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  transactionType === 'transfer'
-                    ? 'bg-sky-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {dict.transactionTypes.transfer}
-              </button>
+          {isTransfer && (
+            <div>
+              <label className="mb-2 block text-xs font-medium text-slate-600">
+                {dict.expenseForm.transferDirectionLabel} *
+              </label>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setTransferDirection('bank_to_cash');
+                  }}
+                  aria-pressed={transferDirection === 'bank_to_cash'}
+                  className={`flex min-h-[48px] items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-semibold transition-colors ${
+                    transferDirection === 'bank_to_cash'
+                      ? 'border-sky-600 bg-sky-600 text-white shadow-xs'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <ArrowLeftRight size={15} className="shrink-0" />
+                  <span>{dict.expenseForm.transferBankToCash}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setTransferDirection('cash_to_bank');
+                  }}
+                  aria-pressed={transferDirection === 'cash_to_bank'}
+                  className={`flex min-h-[48px] items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-semibold transition-colors ${
+                    transferDirection === 'cash_to_bank'
+                      ? 'border-sky-600 bg-sky-600 text-white shadow-xs'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <ArrowLeftRight size={15} className="shrink-0" />
+                  <span>{dict.expenseForm.transferCashToBank}</span>
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
@@ -358,65 +346,7 @@ export function ExpenseFormModal({
             </div>
           </div>
 
-          {isTransfer ? (
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                    {dict.expenseForm.transferFromLabel} *
-                  </label>
-                  <select
-                    value={paymentMethodId}
-                    onChange={(e) => handleFromChange(e.target.value)}
-                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition-colors focus:border-sky-600"
-                  >
-                    {selectablePaymentMethods.map((pm) => (
-                      <option key={pm.id} value={pm.id}>
-                        {resolvePaymentMethodName(pm, language)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                    {dict.expenseForm.transferToLabel} *
-                  </label>
-                  <select
-                    value={toPaymentMethodId}
-                    onChange={(e) => {
-                      setError('');
-                      setToPaymentMethodId(e.target.value);
-                    }}
-                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition-colors focus:border-sky-600"
-                  >
-                    {selectablePaymentMethods.map((pm) => (
-                      <option
-                        key={pm.id}
-                        value={pm.id}
-                        disabled={pm.id === paymentMethodId}
-                      >
-                        {resolvePaymentMethodName(pm, language)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {selectablePaymentMethods.length >= 2 && (
-                <div>
-                  <button
-                    type="button"
-                    onClick={handleSwapTransferAccounts}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100"
-                  >
-                    <ArrowLeftRight size={13} />
-                    <span>{dict.expenseForm.transferSwapButton}</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          ) : (
+          {!isTransfer && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-600">
@@ -465,7 +395,7 @@ export function ExpenseFormModal({
               placeholder={
                 isTransfer
                   ? dict.expenseForm.transferDescriptionPlaceholder
-                  : transactionType === 'income'
+                  : isIncome
                     ? dict.expenseForm.incomeDescriptionPlaceholder
                     : dict.expenseForm.descriptionPlaceholder
               }
@@ -483,7 +413,7 @@ export function ExpenseFormModal({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || (isTransfer && selectablePaymentMethods.length < 2)}
+              disabled={isSubmitting || (isTransfer && !hasValidTransferAccounts)}
               className={`min-h-[44px] rounded-xl px-5 py-2 text-sm font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:bg-slate-300 whitespace-nowrap ${
                 isTransfer
                   ? 'bg-sky-600 hover:bg-sky-700'

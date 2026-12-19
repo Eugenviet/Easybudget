@@ -2,7 +2,7 @@ export type Language = 'ru' | 'vi' | 'en';
 
 export type Currency = 'VND' | 'RUB' | 'USD' | 'EUR';
 
-export type TransactionType = 'expense' | 'income';
+export type TransactionType = 'expense' | 'income' | 'transfer';
 
 export type PaymentMethodType = 'bank' | 'card' | 'cash' | 'ewallet' | 'other';
 
@@ -112,6 +112,7 @@ export interface Transaction {
   currency: Currency;
   categoryId: string;
   paymentMethodId: string;
+  toPaymentMethodId?: string;
   familyMemberId?: string;
   transactionDate: string; // YYYY-MM-DD local calendar date
   description: string;

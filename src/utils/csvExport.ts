@@ -45,8 +45,15 @@ export function exportTransactionsToCsv(
     .join(',');
 
   const rows = transactions.map((tx) => {
-    const categoryName = resolveCategoryName(catMap.get(tx.categoryId), language);
-    const paymentName = resolvePaymentName(pmMap.get(tx.paymentMethodId), language);
+    const isTransfer = tx.type === 'transfer';
+    const categoryName = isTransfer
+      ? '—'
+      : resolveCategoryName(catMap.get(tx.categoryId), language);
+    const fromPaymentName = resolvePaymentName(pmMap.get(tx.paymentMethodId), language);
+    const paymentName =
+      isTransfer && tx.toPaymentMethodId
+        ? `${fromPaymentName} → ${resolvePaymentName(pmMap.get(tx.toPaymentMethodId), language)}`
+        : fromPaymentName;
     const typeLabel = typeLabels[tx.type] ?? tx.type;
 
     return [

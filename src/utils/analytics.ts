@@ -1,6 +1,7 @@
 import type {
   Category,
   Currency,
+  PaymentMethod,
   PeriodPreset,
   Transaction,
   TransactionFilters,
@@ -41,8 +42,23 @@ export interface DailyChartPoint {
   count: number;
 }
 
+export interface CurrencyMoneyBalance {
+  currency: Currency;
+  cash: number;
+  bank: number;
+  total: number;
+}
+
+export interface MoneyBalances {
+  cash: number;
+  bank: number;
+  total: number;
+  otherCurrencies: CurrencyMoneyBalance[];
+}
+
 export interface DashboardAnalytics {
   periodRange: DateRange;
+  moneyBalances: MoneyBalances;
   periodTotal: number;
   periodCount: number;
   periodOtherCurrencies: CurrencyAmountSummary[];
@@ -167,15 +183,88 @@ function buildDailySeries(
   }));
 }
 
+type BalanceBucket = 'cash' | 'bank';
+
+function resolveBalanceBucket(pm: PaymentMethod | undefined): BalanceBucket | null {
+  if (!pm) return null;
+  if (pm.type === 'cash') return 'cash';
+  if (pm.type === 'bank' || pm.type === 'card') return 'bank';
+  return null;
+}
+
+export function computeMoneyBalances(
+  allTransactions: Transaction[],
+  paymentMethods: PaymentMethod[],
+  primaryCurrency: Currency
+): MoneyBalances {
+  const pmMap = new Map(paymentMethods.map((pm) => [pm.id, pm]));
+  const totalsByCurrency = new Map<Currency, { cashMinor: number; bankMinor: number }>();
+
+  const ensureEntry = (currency: Currency) => {
+    let entry = totalsByCurrency.get(currency);
+    if (!entry) {
+      entry = { cashMinor: 0, bankMinor: 0 };
+      totalsByCurrency.set(currency, entry);
+    }
+    return entry;
+  };
+
+  for (const tx of allTransactions) {
+    const entry = ensureEntry(tx.currency);
+    const minor = toMinorUnits(tx.amount, tx.currency);
+    const fromBucket = resolveBalanceBucket(pmMap.get(tx.paymentMethodId));
+
+    if (tx.type === 'income') {
+      if (fromBucket === 'cash') entry.cashMinor += minor;
+      else if (fromBucket === 'bank') entry.bankMinor += minor;
+    } else if (tx.type === 'expense') {
+      if (fromBucket === 'cash') entry.cashMinor -= minor;
+      else if (fromBucket === 'bank') entry.bankMinor -= minor;
+    } else if (tx.type === 'transfer') {
+      const toBucket = tx.toPaymentMethodId
+        ? resolveBalanceBucket(pmMap.get(tx.toPaymentMethodId))
+        : null;
+      if (fromBucket === 'cash') entry.cashMinor -= minor;
+      else if (fromBucket === 'bank') entry.bankMinor -= minor;
+
+      if (toBucket === 'cash') entry.cashMinor += minor;
+      else if (toBucket === 'bank') entry.bankMinor += minor;
+    }
+  }
+
+  const primaryEntry = totalsByCurrency.get(primaryCurrency) ?? { cashMinor: 0, bankMinor: 0 };
+  const otherCurrencies: CurrencyMoneyBalance[] = [];
+
+  for (const [currency, entry] of totalsByCurrency.entries()) {
+    if (currency === primaryCurrency) continue;
+    if (entry.cashMinor === 0 && entry.bankMinor === 0) continue;
+    otherCurrencies.push({
+      currency,
+      cash: fromMinorUnits(entry.cashMinor, currency),
+      bank: fromMinorUnits(entry.bankMinor, currency),
+      total: fromMinorUnits(entry.cashMinor + entry.bankMinor, currency),
+    });
+  }
+
+  return {
+    cash: fromMinorUnits(primaryEntry.cashMinor, primaryCurrency),
+    bank: fromMinorUnits(primaryEntry.bankMinor, primaryCurrency),
+    total: fromMinorUnits(primaryEntry.cashMinor + primaryEntry.bankMinor, primaryCurrency),
+    otherCurrencies,
+  };
+}
+
 export function computeDashboardAnalytics(
   allTransactions: Transaction[],
   categories: Category[],
+  paymentMethods: PaymentMethod[],
   primaryCurrency: Currency,
   preset: PeriodPreset,
   customRange?: DateRange
 ): DashboardAnalytics {
   const expenses = allTransactions.filter((t) => t.type === 'expense');
   const incomes = allTransactions.filter((t) => t.type === 'income');
+  const moneyBalances = computeMoneyBalances(allTransactions, paymentMethods, primaryCurrency);
 
   const periodRange = getDateRangeForPreset(preset, customRange);
   const todayRange = getDateRangeForPreset('today');
@@ -253,6 +342,7 @@ export function computeDashboardAnalytics(
 
   return {
     periodRange,
+    moneyBalances,
     periodTotal: periodPrimary.total,
     periodCount: periodExpenses.length,
     periodOtherCurrencies,
@@ -286,7 +376,13 @@ export function filterAndSortTransactions(
     if (filters.dateFrom && tx.transactionDate < filters.dateFrom) return false;
     if (filters.dateTo && tx.transactionDate > filters.dateTo) return false;
     if (filters.categoryId && tx.categoryId !== filters.categoryId) return false;
-    if (filters.paymentMethodId && tx.paymentMethodId !== filters.paymentMethodId) return false;
+    if (
+      filters.paymentMethodId &&
+      tx.paymentMethodId !== filters.paymentMethodId &&
+      tx.toPaymentMethodId !== filters.paymentMethodId
+    ) {
+      return false;
+    }
     if (query) {
       const descMatch = tx.description.toLowerCase().includes(query);
       const amountMatch = String(tx.amount).includes(query);
@@ -344,7 +440,7 @@ export function summarizeCashflowByCurrency(
     const entry = map.get(tx.currency) ?? { incomes: [], expenses: [] };
     if (tx.type === 'income') {
       entry.incomes.push(tx.amount);
-    } else {
+    } else if (tx.type === 'expense') {
       entry.expenses.push(tx.amount);
     }
     map.set(tx.currency, entry);

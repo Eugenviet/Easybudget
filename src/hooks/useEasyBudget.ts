@@ -79,6 +79,7 @@ export function useEasyBudget() {
   const [bootstrapError, setBootstrapError] = useState<BootstrapDiagnostic | null>(null);
 
   const [activeSection, setActiveSectionState] = useState<AppSection>('dashboard');
+  const [addInitialType, setAddInitialType] = useState<TransactionType>('expense');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   // Dashboard period state
@@ -324,6 +325,10 @@ export function useEasyBudget() {
             pushToast(dict.plan.limitReachedToast, 'error');
             return false;
           }
+          if (err.isTransferMigrationError) {
+            pushToast(dict.expenseForm.errors.transferMigrationRequired, 'error');
+            return false;
+          }
           const prefix = err.isRlsError ? `${dict.auth.rlsErrorHint} ` : '';
           pushToast(
             `${prefix}[${err.operation} · ${err.sourceFile}] ${err.message}`,
@@ -339,7 +344,13 @@ export function useEasyBudget() {
         pendingOperationsRef.current.delete(opKey);
       }
     },
-    [dict.auth.rlsErrorHint, dict.common.operationFailed, dict.plan.limitReachedToast, pushToast]
+    [
+      dict.auth.rlsErrorHint,
+      dict.common.operationFailed,
+      dict.expenseForm.errors.transferMigrationRequired,
+      dict.plan.limitReachedToast,
+      pushToast,
+    ]
   );
 
   const refreshSubscriptionStatus = useCallback(async () => {
@@ -433,7 +444,9 @@ export function useEasyBudget() {
         () =>
           txType === 'income'
             ? dict.expenseForm.toasts.createdIncome
-            : dict.expenseForm.toasts.created
+            : txType === 'transfer'
+              ? dict.expenseForm.toasts.createdTransfer
+              : dict.expenseForm.toasts.created
       );
       void refreshSubscriptionStatus();
       return ok;
@@ -441,6 +454,7 @@ export function useEasyBudget() {
     [
       dict.expenseForm.toasts.created,
       dict.expenseForm.toasts.createdIncome,
+      dict.expenseForm.toasts.createdTransfer,
       refreshSubscriptionStatus,
       runCloudMutation,
     ]
@@ -456,14 +470,21 @@ export function useEasyBudget() {
         () =>
           txType === 'income'
             ? dict.expenseForm.toasts.updatedIncome
-            : dict.expenseForm.toasts.updated
+            : txType === 'transfer'
+              ? dict.expenseForm.toasts.updatedTransfer
+              : dict.expenseForm.toasts.updated
       );
       if (ok) {
         setEditingTransaction(null);
       }
       return ok;
     },
-    [dict.expenseForm.toasts.updated, dict.expenseForm.toasts.updatedIncome, runCloudMutation]
+    [
+      dict.expenseForm.toasts.updated,
+      dict.expenseForm.toasts.updatedIncome,
+      dict.expenseForm.toasts.updatedTransfer,
+      runCloudMutation,
+    ]
   );
 
   const deleteExpense = useCallback(
@@ -476,10 +497,17 @@ export function useEasyBudget() {
         () =>
           txType === 'income'
             ? dict.expenseForm.toasts.deletedIncome
-            : dict.expenseForm.toasts.deleted
+            : txType === 'transfer'
+              ? dict.expenseForm.toasts.deletedTransfer
+              : dict.expenseForm.toasts.deleted
       );
     },
-    [dict.expenseForm.toasts.deleted, dict.expenseForm.toasts.deletedIncome, runCloudMutation]
+    [
+      dict.expenseForm.toasts.deleted,
+      dict.expenseForm.toasts.deletedIncome,
+      dict.expenseForm.toasts.deletedTransfer,
+      runCloudMutation,
+    ]
   );
 
   const addCategory = useCallback(
@@ -601,11 +629,12 @@ export function useEasyBudget() {
       computeDashboardAnalytics(
         db?.transactions ?? [],
         db?.categories ?? [],
+        db?.paymentMethods ?? [],
         primaryCurrency,
         periodPreset,
         customRange
       ),
-    [db?.transactions, db?.categories, primaryCurrency, periodPreset, customRange]
+    [db?.transactions, db?.categories, db?.paymentMethods, primaryCurrency, periodPreset, customRange]
   );
 
   const filteredTransactions = useMemo(
@@ -684,6 +713,8 @@ export function useEasyBudget() {
     primaryCurrency,
     activeSection,
     setActiveSection,
+    addInitialType,
+    setAddInitialType,
     toasts,
     pushToast,
     dismissToast,

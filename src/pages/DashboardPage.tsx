@@ -1,5 +1,14 @@
 import { useState } from 'react';
-import { ArrowRight, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  ArrowRight,
+  Banknote,
+  Landmark,
+  Pencil,
+  Plus,
+  Trash2,
+  Wallet,
+} from 'lucide-react';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { DailyExpensesChart } from '../components/DailyExpensesChart';
 import { resolveCategoryName, resolvePaymentMethodName } from '../i18n';
@@ -78,7 +87,7 @@ export function DashboardPage({
   onClearDemo,
   onOpenDateInHistory,
 }: DashboardPageProps) {
-  const [analyticsMode, setAnalyticsMode] = useState<TransactionType>('expense');
+  const [analyticsMode, setAnalyticsMode] = useState<'expense' | 'income'>('expense');
 
   const categoryMap = new Map(categories.map((c) => [c.id, c]));
   const paymentMap = new Map(paymentMethods.map((p) => [p.id, p]));
@@ -177,6 +186,83 @@ export function DashboardPage({
           </button>
         </div>
       )}
+
+      {/* My Money Balances: Cash, Bank, Total */}
+      <section aria-labelledby="my-money-heading" className="space-y-3">
+        <h3 id="my-money-heading" className="text-sm font-semibold text-slate-700">
+          {dict.dashboard.myMoneyTitle}
+        </h3>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-500">
+                {dict.dashboard.cashBalanceLabel}
+              </span>
+              <Banknote size={16} className="text-emerald-600" />
+            </div>
+            <div
+              className={`font-mono-tabular mt-2 text-2xl font-bold tracking-tight ${
+                analytics.moneyBalances.cash < 0 ? 'text-red-600' : 'text-slate-900'
+              }`}
+            >
+              {formatMoney(analytics.moneyBalances.cash, primaryCurrency, language)}
+            </div>
+            {analytics.moneyBalances.otherCurrencies.length > 0 && (
+              <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
+                {analytics.moneyBalances.otherCurrencies
+                  .map((oc) => formatMoney(oc.cash, oc.currency, language))
+                  .join(', ')}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-500">
+                {dict.dashboard.bankBalanceLabel}
+              </span>
+              <Landmark size={16} className="text-sky-600" />
+            </div>
+            <div
+              className={`font-mono-tabular mt-2 text-2xl font-bold tracking-tight ${
+                analytics.moneyBalances.bank < 0 ? 'text-red-600' : 'text-slate-900'
+              }`}
+            >
+              {formatMoney(analytics.moneyBalances.bank, primaryCurrency, language)}
+            </div>
+            {analytics.moneyBalances.otherCurrencies.length > 0 && (
+              <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
+                {analytics.moneyBalances.otherCurrencies
+                  .map((oc) => formatMoney(oc.bank, oc.currency, language))
+                  .join(', ')}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-emerald-900">
+                {dict.dashboard.totalBalanceLabel}
+              </span>
+              <Wallet size={16} className="text-emerald-700" />
+            </div>
+            <div
+              className={`font-mono-tabular mt-2 text-2xl font-bold tracking-tight ${
+                analytics.moneyBalances.total < 0 ? 'text-red-600' : 'text-emerald-800'
+              }`}
+            >
+              {formatMoney(analytics.moneyBalances.total, primaryCurrency, language)}
+            </div>
+            {analytics.moneyBalances.otherCurrencies.length > 0 && (
+              <div className="mt-1.5 text-xs text-emerald-800/80 tabular-nums">
+                {analytics.moneyBalances.otherCurrencies
+                  .map((oc) => formatMoney(oc.total, oc.currency, language))
+                  .join(', ')}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
 
       {/* Empty State when no transactions exist at all */}
       {totalTransactionsCount === 0 ? (
@@ -460,9 +546,15 @@ export function DashboardPage({
               {analytics.recentTransactions.map((tx) => {
                 const cat = categoryMap.get(tx.categoryId);
                 const pm = paymentMap.get(tx.paymentMethodId);
+                const toPm = tx.toPaymentMethodId
+                  ? paymentMap.get(tx.toPaymentMethodId)
+                  : undefined;
                 const catName = resolveCategoryName(cat, language);
                 const pmName = resolvePaymentMethodName(pm, language);
+                const toPmName = resolvePaymentMethodName(toPm, language);
                 const isIncome = tx.type === 'income';
+                const isTransfer = tx.type === 'transfer';
+                const transferDirection = `${pmName} → ${toPmName}`;
 
                 return (
                   <div
@@ -470,21 +562,27 @@ export function DashboardPage({
                     className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-slate-50/70 sm:px-6"
                   >
                     <div className="flex min-w-0 items-center gap-3.5">
-                      <div
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-                        style={{ backgroundColor: `${cat?.color ?? '#64748B'}18` }}
-                      >
-                        <CategoryIcon
-                          icon={cat?.icon ?? 'folder'}
-                          color={cat?.color ?? '#64748B'}
-                          size={18}
-                        />
-                      </div>
+                      {isTransfer ? (
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
+                          <ArrowLeftRight size={18} />
+                        </div>
+                      ) : (
+                        <div
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                          style={{ backgroundColor: `${cat?.color ?? '#64748B'}18` }}
+                        >
+                          <CategoryIcon
+                            icon={cat?.icon ?? 'folder'}
+                            color={cat?.color ?? '#64748B'}
+                            size={18}
+                          />
+                        </div>
+                      )}
 
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="truncate text-sm font-semibold text-slate-900">
-                            {tx.description || catName}
+                            {tx.description || (isTransfer ? transferDirection : catName)}
                           </span>
                           {tx.isDemo && (
                             <span className="text-[11px] font-medium text-slate-400">
@@ -499,15 +597,25 @@ export function DashboardPage({
                           <span aria-hidden="true">·</span>
                           <span
                             className={
-                              isIncome ? 'font-medium text-emerald-700' : 'text-slate-600'
+                              isTransfer
+                                ? 'font-medium text-sky-700'
+                                : isIncome
+                                  ? 'font-medium text-emerald-700'
+                                  : 'text-slate-600'
                             }
                           >
                             {dict.transactionTypes[tx.type]}
                           </span>
                           <span aria-hidden="true">·</span>
-                          <span>{catName}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{pmName}</span>
+                          {isTransfer ? (
+                            <span className="font-medium text-slate-700">{transferDirection}</span>
+                          ) : (
+                            <>
+                              <span>{catName}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{pmName}</span>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -515,10 +623,14 @@ export function DashboardPage({
                     <div className="flex items-center gap-2 shrink-0">
                       <span
                         className={`font-mono-tabular text-sm font-semibold ${
-                          isIncome ? 'text-emerald-700' : 'text-slate-900'
+                          isTransfer
+                            ? 'text-sky-700'
+                            : isIncome
+                              ? 'text-emerald-700'
+                              : 'text-slate-900'
                         }`}
                       >
-                        {isIncome ? '+' : '-'}
+                        {isTransfer ? '' : isIncome ? '+' : '-'}
                         {formatMoney(tx.amount, tx.currency, language)}
                       </span>
                       <button

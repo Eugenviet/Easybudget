@@ -49,6 +49,10 @@ export interface TranslationDictionary {
   };
   dashboard: {
     title: string;
+    myMoneyTitle: string;
+    cashBalanceLabel: string;
+    bankBalanceLabel: string;
+    totalBalanceLabel: string;
     periodTotal: string;
     periodIncome: string;
     periodExpense: string;
@@ -83,6 +87,8 @@ export interface TranslationDictionary {
     addSubtitle: string;
     addIncomeTitle: string;
     addIncomeSubtitle: string;
+    addTransferTitle: string;
+    addTransferSubtitle: string;
     editTitle: string;
     editTransactionTitle: string;
     amountLabel: string;
@@ -90,28 +96,40 @@ export interface TranslationDictionary {
     dateLabel: string;
     categoryLabel: string;
     paymentMethodLabel: string;
+    transferFromLabel: string;
+    transferToLabel: string;
+    transferSwapButton: string;
     descriptionLabel: string;
     descriptionPlaceholder: string;
     incomeDescriptionPlaceholder: string;
+    transferDescriptionPlaceholder: string;
     saveButton: string;
     saveIncomeButton: string;
+    saveTransferButton: string;
     saveAndAddAnother: string;
     updateButton: string;
     noActiveCategories: string;
     noActivePaymentMethods: string;
+    needTwoAccounts: string;
     errors: {
       invalidAmount: string;
       requiredDate: string;
       requiredCategory: string;
       requiredPaymentMethod: string;
+      requiredToPaymentMethod: string;
+      sameTransferAccounts: string;
+      transferMigrationRequired: string;
     };
     toasts: {
       created: string;
       createdIncome: string;
+      createdTransfer: string;
       updated: string;
       updatedIncome: string;
+      updatedTransfer: string;
       deleted: string;
       deletedIncome: string;
+      deletedTransfer: string;
     };
   };
   history: {

@@ -98,8 +98,9 @@ export interface TransactionRow {
   type: TransactionType;
   amount: number;
   currency: Currency;
-  category_id: string; // TEXT
+  category_id: string | null; // TEXT (NULL for transfers)
   payment_method_id: string; // TEXT
+  to_payment_method_id?: string | null; // TEXT (set for transfers)
   family_member_id: string | null; // TEXT
   transaction_date: string;
   description: string;
@@ -291,8 +292,9 @@ export function mapTransactionFromRow(row: TransactionRow): Transaction {
     type: row.type,
     amount: Number(row.amount),
     currency: row.currency,
-    categoryId: row.category_id,
+    categoryId: row.category_id ?? '',
     paymentMethodId: row.payment_method_id,
+    toPaymentMethodId: row.to_payment_method_id ?? undefined,
     familyMemberId: row.family_member_id ?? undefined,
     transactionDate: row.transaction_date,
     description: row.description ?? '',
@@ -303,13 +305,13 @@ export function mapTransactionFromRow(row: TransactionRow): Transaction {
 }
 
 export function mapTransactionToRow(tx: Transaction): TransactionRow {
-  return {
+  const row: TransactionRow = {
     id: tx.id,
     household_id: tx.householdId,
     type: tx.type,
     amount: tx.amount,
     currency: tx.currency,
-    category_id: tx.categoryId,
+    category_id: tx.type === 'transfer' ? null : tx.categoryId,
     payment_method_id: tx.paymentMethodId,
     family_member_id: tx.familyMemberId ?? null,
     transaction_date: tx.transactionDate,
@@ -317,4 +319,10 @@ export function mapTransactionToRow(tx: Transaction): TransactionRow {
     created_at: tx.createdAt,
     updated_at: tx.updatedAt,
   };
+
+  if (tx.type === 'transfer' && tx.toPaymentMethodId) {
+    row.to_payment_method_id = tx.toPaymentMethodId;
+  }
+
+  return row;
 }

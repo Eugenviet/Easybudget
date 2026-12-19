@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { resolveCategoryName, resolvePaymentMethodName } from '../i18n';
@@ -10,6 +10,7 @@ import type {
   PaymentMethod,
   Transaction,
   TransactionFilters,
+  TransactionType,
 } from '../types/budget';
 import { formatDisplayDate } from '../utils/dates';
 import { formatMoney } from '../utils/money';
@@ -22,7 +23,7 @@ interface HistoryPageProps {
   language: Language;
   dict: TranslationDictionary;
   onFiltersChange: (next: TransactionFilters) => void;
-  onAddTransaction: () => void;
+  onAddTransaction: (type: TransactionType) => void;
   onEditTransaction: (tx: Transaction) => void;
   onDeleteTransaction: (id: string) => Promise<boolean> | boolean | void;
 }
@@ -47,7 +48,7 @@ export function HistoryPage({
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
           <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
             {dict.history.title}
@@ -55,23 +56,65 @@ export function HistoryPage({
           <p className="mt-1 text-sm text-slate-500">{dict.history.subtitle}</p>
         </div>
 
-        <button
-          type="button"
-          onClick={onAddTransaction}
-          aria-label={dict.nav.addExpense}
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-sm transition-transform hover:bg-emerald-700 active:scale-95 md:hidden"
-        >
-          <Plus size={22} />
-        </button>
+        {/* Desktop Three Actions: Income, Expense, Transfer */}
+        <div className="hidden items-center gap-2 md:flex shrink-0">
+          <button
+            type="button"
+            onClick={() => onAddTransaction('income')}
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 active:scale-[0.99] whitespace-nowrap"
+          >
+            <Plus size={16} />
+            <span>{dict.transactionTypes.income}</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={onAddTransaction}
-          className="hidden min-h-[44px] shrink-0 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 active:scale-[0.99] whitespace-nowrap md:inline-flex"
-        >
-          <Plus size={18} />
-          <span>{dict.nav.addExpense}</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => onAddTransaction('expense')}
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-slate-800 active:scale-[0.99] whitespace-nowrap"
+          >
+            <Plus size={16} />
+            <span>{dict.transactionTypes.expense}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onAddTransaction('transfer')}
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2 text-sm font-semibold text-sky-800 transition-colors hover:bg-sky-100 active:scale-[0.99] whitespace-nowrap"
+          >
+            <ArrowLeftRight size={16} />
+            <span>{dict.transactionTypes.transfer}</span>
+          </button>
+        </div>
+
+        {/* Mobile Three Actions: Income, Expense, Transfer */}
+        <div className="grid grid-cols-3 gap-2 md:hidden">
+          <button
+            type="button"
+            onClick={() => onAddTransaction('income')}
+            className="flex min-h-[42px] items-center justify-center gap-1 rounded-xl bg-emerald-600 px-2 py-2 text-xs font-semibold text-white shadow-xs transition-transform active:scale-95 whitespace-nowrap"
+          >
+            <Plus size={15} className="shrink-0" />
+            <span className="truncate">{dict.transactionTypes.income}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onAddTransaction('expense')}
+            className="flex min-h-[42px] items-center justify-center gap-1 rounded-xl bg-slate-900 px-2 py-2 text-xs font-semibold text-white shadow-xs transition-transform active:scale-95 whitespace-nowrap"
+          >
+            <Plus size={15} className="shrink-0" />
+            <span className="truncate">{dict.transactionTypes.expense}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onAddTransaction('transfer')}
+            className="flex min-h-[42px] items-center justify-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2 py-2 text-xs font-semibold text-sky-800 shadow-xs transition-transform active:scale-95 whitespace-nowrap"
+          >
+            <ArrowLeftRight size={15} className="shrink-0" />
+            <span className="truncate">{dict.transactionTypes.transfer}</span>
+          </button>
+        </div>
       </div>
 
       {/* Search & Sort Bar */}
@@ -129,27 +172,37 @@ export function HistoryPage({
             {transactions.map((tx) => {
               const cat = categoryMap.get(tx.categoryId);
               const pm = paymentMap.get(tx.paymentMethodId);
+              const toPm = tx.toPaymentMethodId ? paymentMap.get(tx.toPaymentMethodId) : undefined;
               const catName = resolveCategoryName(cat, language);
               const pmName = resolvePaymentMethodName(pm, language);
+              const toPmName = resolvePaymentMethodName(toPm, language);
               const isIncome = tx.type === 'income';
+              const isTransfer = tx.type === 'transfer';
+              const transferDirection = `${pmName} → ${toPmName}`;
 
               return (
                 <div key={tx.id} className="flex items-start justify-between gap-3 p-4">
                   <div className="flex min-w-0 items-start gap-3">
-                    <div
-                      className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-                      style={{ backgroundColor: `${cat?.color ?? '#64748B'}18` }}
-                    >
-                      <CategoryIcon
-                        icon={cat?.icon ?? 'folder'}
-                        color={cat?.color ?? '#64748B'}
-                        size={17}
-                      />
-                    </div>
+                    {isTransfer ? (
+                      <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
+                        <ArrowLeftRight size={17} />
+                      </div>
+                    ) : (
+                      <div
+                        className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                        style={{ backgroundColor: `${cat?.color ?? '#64748B'}18` }}
+                      >
+                        <CategoryIcon
+                          icon={cat?.icon ?? 'folder'}
+                          color={cat?.color ?? '#64748B'}
+                          size={17}
+                        />
+                      </div>
+                    )}
 
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-slate-900">
-                        {tx.description || catName}
+                        {tx.description || (isTransfer ? transferDirection : catName)}
                       </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                         <span className="tabular-nums">
@@ -158,15 +211,25 @@ export function HistoryPage({
                         <span aria-hidden="true">·</span>
                         <span
                           className={
-                            isIncome ? 'font-medium text-emerald-700' : 'text-slate-600'
+                            isTransfer
+                              ? 'font-medium text-sky-700'
+                              : isIncome
+                                ? 'font-medium text-emerald-700'
+                                : 'text-slate-600'
                           }
                         >
                           {dict.transactionTypes[tx.type]}
                         </span>
                         <span aria-hidden="true">·</span>
-                        <span>{catName}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{pmName}</span>
+                        {isTransfer ? (
+                          <span className="font-medium text-slate-700">{transferDirection}</span>
+                        ) : (
+                          <>
+                            <span>{catName}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{pmName}</span>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -174,10 +237,14 @@ export function HistoryPage({
                   <div className="flex flex-col items-end gap-1.5 shrink-0">
                     <span
                       className={`font-mono-tabular text-sm font-bold ${
-                        isIncome ? 'text-emerald-700' : 'text-slate-900'
+                        isTransfer
+                          ? 'text-sky-700'
+                          : isIncome
+                            ? 'text-emerald-700'
+                            : 'text-slate-900'
                       }`}
                     >
-                      {isIncome ? '+' : '-'}
+                      {isTransfer ? '' : isIncome ? '+' : '-'}
                       {formatMoney(tx.amount, tx.currency, language)}
                     </span>
                     <div className="flex items-center gap-1">
@@ -221,36 +288,60 @@ export function HistoryPage({
                 {transactions.map((tx) => {
                   const cat = categoryMap.get(tx.categoryId);
                   const pm = paymentMap.get(tx.paymentMethodId);
+                  const toPm = tx.toPaymentMethodId ? paymentMap.get(tx.toPaymentMethodId) : undefined;
                   const catName = resolveCategoryName(cat, language);
                   const pmName = resolvePaymentMethodName(pm, language);
+                  const toPmName = resolvePaymentMethodName(toPm, language);
                   const isIncome = tx.type === 'income';
+                  const isTransfer = tx.type === 'transfer';
+                  const transferDirection = `${pmName} → ${toPmName}`;
 
                   return (
-                    <tr key={tx.id} className="transition-colors hover:bg-slate-50/70">
+                    <tr
+                      key={tx.id}
+                      className={`transition-colors ${
+                        isTransfer ? 'bg-sky-50/20 hover:bg-sky-50/40' : 'hover:bg-slate-50/70'
+                      }`}
+                    >
                       <td className="px-5 py-3.5 text-slate-600 tabular-nums whitespace-nowrap">
                         <div>{formatDisplayDate(tx.transactionDate, language)}</div>
                         <div
                           className={`text-[11px] font-medium ${
-                            isIncome ? 'text-emerald-700' : 'text-slate-400'
+                            isTransfer
+                              ? 'text-sky-700'
+                              : isIncome
+                                ? 'text-emerald-700'
+                                : 'text-slate-400'
                           }`}
                         >
                           {dict.transactionTypes[tx.type]}
                         </div>
                       </td>
                       <td className="px-5 py-3.5 whitespace-nowrap">
-                        <div className="inline-flex items-center gap-2">
-                          <span
-                            className="flex h-7 w-7 items-center justify-center rounded-lg"
-                            style={{ backgroundColor: `${cat?.color ?? '#64748B'}18` }}
-                          >
-                            <CategoryIcon
-                              icon={cat?.icon ?? 'folder'}
-                              color={cat?.color ?? '#64748B'}
-                              size={15}
-                            />
-                          </span>
-                          <span className="font-medium text-slate-800">{catName}</span>
-                        </div>
+                        {isTransfer ? (
+                          <div className="inline-flex items-center gap-2">
+                            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
+                              <ArrowLeftRight size={15} />
+                            </span>
+                            <span className="font-medium text-sky-800">
+                              {dict.transactionTypes.transfer}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="inline-flex items-center gap-2">
+                            <span
+                              className="flex h-7 w-7 items-center justify-center rounded-lg"
+                              style={{ backgroundColor: `${cat?.color ?? '#64748B'}18` }}
+                            >
+                              <CategoryIcon
+                                icon={cat?.icon ?? 'folder'}
+                                color={cat?.color ?? '#64748B'}
+                                size={15}
+                              />
+                            </span>
+                            <span className="font-medium text-slate-800">{catName}</span>
+                          </div>
+                        )}
                       </td>
                       <td className="max-w-xs truncate px-5 py-3.5 text-slate-700">
                         {tx.description ? (
@@ -264,15 +355,23 @@ export function HistoryPage({
                           </span>
                         )}
                       </td>
-                      <td className="px-5 py-3.5 text-slate-600 whitespace-nowrap">
-                        {pmName}
+                      <td className="px-5 py-3.5 whitespace-nowrap">
+                        {isTransfer ? (
+                          <span className="font-medium text-sky-800">{transferDirection}</span>
+                        ) : (
+                          <span className="text-slate-600">{pmName}</span>
+                        )}
                       </td>
                       <td
                         className={`font-mono-tabular px-5 py-3.5 text-right font-semibold whitespace-nowrap ${
-                          isIncome ? 'text-emerald-700' : 'text-slate-900'
+                          isTransfer
+                            ? 'text-sky-700'
+                            : isIncome
+                              ? 'text-emerald-700'
+                              : 'text-slate-900'
                         }`}
                       >
-                        {isIncome ? '+' : '-'}
+                        {isTransfer ? '' : isIncome ? '+' : '-'}
                         {formatMoney(tx.amount, tx.currency, language)}
                       </td>
                       <td className="px-5 py-3.5 text-right whitespace-nowrap">

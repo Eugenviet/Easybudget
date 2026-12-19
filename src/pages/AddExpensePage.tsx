@@ -8,7 +8,13 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
-import { AlertTriangle, Check, CreditCard, FolderKanban } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  Check,
+  CreditCard,
+  FolderKanban,
+} from 'lucide-react';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { resolveCategoryName, resolvePaymentMethodName } from '../i18n';
 import type { TranslationDictionary } from '../i18n/types';
@@ -32,6 +38,7 @@ import {
 } from '../utils/money';
 
 interface AddExpensePageProps {
+  initialType?: TransactionType;
   categories: Category[];
   paymentMethods: PaymentMethod[];
   primaryCurrency: Currency;
@@ -43,7 +50,16 @@ interface AddExpensePageProps {
   onNavigate: (section: AppSection) => void;
 }
 
+function findOtherPaymentMethodId(
+  paymentMethods: PaymentMethod[],
+  excludedId: string
+): string {
+  const other = paymentMethods.find((p) => p.id !== excludedId);
+  return other?.id ?? '';
+}
+
 export function AddExpensePage({
+  initialType = 'expense',
   categories,
   paymentMethods,
   primaryCurrency,
@@ -57,17 +73,26 @@ export function AddExpensePage({
   const amountInputRef = useRef<HTMLInputElement | null>(null);
   const nextCursorRef = useRef<number | null>(null);
 
-  const [transactionType, setTransactionType] = useState<TransactionType>('expense');
+  const [transactionType, setTransactionType] = useState<TransactionType>(initialType);
   const [amountRaw, setAmountRaw] = useState('');
   const [date, setDate] = useState(todayISO);
   const [categoryId, setCategoryId] = useState(() => {
-    const firstExpense = categories.find((c) => isCategoryForTransactionType(c, 'expense'));
-    return firstExpense?.id ?? '';
+    const firstMatch = categories.find((c) => isCategoryForTransactionType(c, initialType));
+    return firstMatch?.id ?? '';
   });
   const [paymentMethodId, setPaymentMethodId] = useState(() => paymentMethods[0]?.id ?? '');
+  const [toPaymentMethodId, setToPaymentMethodId] = useState(() => {
+    const firstId = paymentMethods[0]?.id ?? '';
+    return findOtherPaymentMethodId(paymentMethods, firstId);
+  });
   const [description, setDescription] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    setTransactionType(initialType);
+    setError('');
+  }, [initialType]);
 
   const filteredCategories = useMemo(
     () => categories.filter((c) => isCategoryForTransactionType(c, transactionType)),
@@ -76,6 +101,7 @@ export function AddExpensePage({
 
   // Keep valid defaults if active lists or type selection change
   useEffect(() => {
+    if (transactionType === 'transfer') return;
     if (filteredCategories.length === 0) {
       if (categoryId !== '') {
         setCategoryId('');
@@ -85,23 +111,78 @@ export function AddExpensePage({
     if (!filteredCategories.some((c) => c.id === categoryId)) {
       setCategoryId(filteredCategories[0].id);
     }
-  }, [filteredCategories, categoryId]);
+  }, [filteredCategories, categoryId, transactionType]);
 
   useEffect(() => {
-    if (paymentMethods.length > 0 && !paymentMethods.some((p) => p.id === paymentMethodId)) {
-      setPaymentMethodId(paymentMethods[0].id);
+    if (paymentMethods.length === 0) {
+      if (paymentMethodId !== '') setPaymentMethodId('');
+      if (toPaymentMethodId !== '') setToPaymentMethodId('');
+      return;
     }
-  }, [paymentMethods, paymentMethodId]);
+
+    let nextFrom = paymentMethodId;
+    if (!paymentMethods.some((p) => p.id === nextFrom)) {
+      nextFrom = paymentMethods[0].id;
+      setPaymentMethodId(nextFrom);
+    }
+
+    if (
+      !toPaymentMethodId ||
+      toPaymentMethodId === nextFrom ||
+      !paymentMethods.some((p) => p.id === toPaymentMethodId)
+    ) {
+      setToPaymentMethodId(findOtherPaymentMethodId(paymentMethods, nextFrom));
+    }
+  }, [paymentMethods, paymentMethodId, toPaymentMethodId]);
 
   const handleTypeSwitch = (nextType: TransactionType) => {
     if (nextType === transactionType) return;
     setTransactionType(nextType);
     setError('');
 
+    if (nextType === 'transfer') {
+      if (paymentMethods.length >= 2) {
+        const fromId = paymentMethodId || paymentMethods[0].id;
+        if (!toPaymentMethodId || toPaymentMethodId === fromId) {
+          setToPaymentMethodId(findOtherPaymentMethodId(paymentMethods, fromId));
+        }
+      }
+      return;
+    }
+
     const nextCategories = categories.filter((c) => isCategoryForTransactionType(c, nextType));
     if (!nextCategories.some((c) => c.id === categoryId)) {
       setCategoryId(nextCategories[0]?.id ?? '');
     }
+  };
+
+  const handleTransferFromSelect = (nextFromId: string) => {
+    setError('');
+    if (nextFromId === toPaymentMethodId) {
+      const previousFrom = paymentMethodId;
+      setPaymentMethodId(nextFromId);
+      setToPaymentMethodId(
+        previousFrom && previousFrom !== nextFromId
+          ? previousFrom
+          : findOtherPaymentMethodId(paymentMethods, nextFromId)
+      );
+      return;
+    }
+    setPaymentMethodId(nextFromId);
+  };
+
+  const handleTransferToSelect = (nextToId: string) => {
+    if (nextToId === paymentMethodId) return;
+    setError('');
+    setToPaymentMethodId(nextToId);
+  };
+
+  const handleSwapTransferAccounts = () => {
+    if (!paymentMethodId || !toPaymentMethodId || paymentMethodId === toPaymentMethodId) return;
+    setError('');
+    const prevFrom = paymentMethodId;
+    setPaymentMethodId(toPaymentMethodId);
+    setToPaymentMethodId(prevFrom);
   };
 
   useLayoutEffect(() => {
@@ -149,6 +230,9 @@ export function AddExpensePage({
     subscriptionStatus && !subscriptionStatus.canCreateTransaction
   );
 
+  const isTransfer = transactionType === 'transfer';
+  const isIncome = transactionType === 'income';
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
@@ -168,12 +252,22 @@ export function AddExpensePage({
       setError(dict.expenseForm.errors.requiredDate);
       return;
     }
-    if (!categoryId) {
-      setError(dict.expenseForm.errors.requiredCategory);
-      return;
-    }
     if (!paymentMethodId) {
       setError(dict.expenseForm.errors.requiredPaymentMethod);
+      return;
+    }
+
+    if (isTransfer) {
+      if (!toPaymentMethodId) {
+        setError(dict.expenseForm.errors.requiredToPaymentMethod);
+        return;
+      }
+      if (paymentMethodId === toPaymentMethodId) {
+        setError(dict.expenseForm.errors.sameTransferAccounts);
+        return;
+      }
+    } else if (!categoryId) {
+      setError(dict.expenseForm.errors.requiredCategory);
       return;
     }
 
@@ -183,8 +277,9 @@ export function AddExpensePage({
         type: transactionType,
         amount: parsed,
         transactionDate: date,
-        categoryId,
+        categoryId: isTransfer ? '' : categoryId,
         paymentMethodId,
+        toPaymentMethodId: isTransfer ? toPaymentMethodId : undefined,
         description,
       });
 
@@ -199,19 +294,31 @@ export function AddExpensePage({
     }
   };
 
-  const cannotSave =
-    filteredCategories.length === 0 || paymentMethods.length === 0 || isFreeLimitReached;
-  const isIncome = transactionType === 'income';
+  const cannotSave = isTransfer
+    ? paymentMethods.length < 2 ||
+      !paymentMethodId ||
+      !toPaymentMethodId ||
+      paymentMethodId === toPaymentMethodId ||
+      isFreeLimitReached
+    : filteredCategories.length === 0 || paymentMethods.length === 0 || isFreeLimitReached;
 
   return (
     <div className="mx-auto max-w-2xl">
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-            {isIncome ? dict.expenseForm.addIncomeTitle : dict.expenseForm.addTitle}
+            {isTransfer
+              ? dict.expenseForm.addTransferTitle
+              : isIncome
+                ? dict.expenseForm.addIncomeTitle
+                : dict.expenseForm.addTitle}
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            {isIncome ? dict.expenseForm.addIncomeSubtitle : dict.expenseForm.addSubtitle}
+            {isTransfer
+              ? dict.expenseForm.addTransferSubtitle
+              : isIncome
+                ? dict.expenseForm.addIncomeSubtitle
+                : dict.expenseForm.addSubtitle}
           </p>
         </div>
 
@@ -254,7 +361,7 @@ export function AddExpensePage({
         </div>
       )}
 
-      {filteredCategories.length === 0 && (
+      {!isTransfer && filteredCategories.length === 0 && (
         <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <span>{dict.expenseForm.noActiveCategories}</span>
           <button
@@ -268,9 +375,14 @@ export function AddExpensePage({
         </div>
       )}
 
-      {paymentMethods.length === 0 && (
+      {((!isTransfer && paymentMethods.length === 0) ||
+        (isTransfer && paymentMethods.length < 2)) && (
         <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          <span>{dict.expenseForm.noActivePaymentMethods}</span>
+          <span>
+            {isTransfer
+              ? dict.expenseForm.needTwoAccounts
+              : dict.expenseForm.noActivePaymentMethods}
+          </span>
           <button
             type="button"
             onClick={() => onNavigate('paymentMethods')}
@@ -300,11 +412,11 @@ export function AddExpensePage({
           <label className="mb-2 block text-sm font-medium text-slate-700">
             {dict.expenseForm.typeLabel}
           </label>
-          <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
+          <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
             <button
               type="button"
               onClick={() => handleTypeSwitch('expense')}
-              className={`min-h-[42px] rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
+              className={`min-h-[42px] rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
                 transactionType === 'expense'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -315,13 +427,24 @@ export function AddExpensePage({
             <button
               type="button"
               onClick={() => handleTypeSwitch('income')}
-              className={`min-h-[42px] rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
+              className={`min-h-[42px] rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
                 transactionType === 'income'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               {dict.transactionTypes.income}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleTypeSwitch('transfer')}
+              className={`min-h-[42px] rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
+                transactionType === 'transfer'
+                  ? 'bg-sky-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {dict.transactionTypes.transfer}
             </button>
           </div>
         </div>
@@ -381,64 +504,139 @@ export function AddExpensePage({
           </div>
         </div>
 
-        {/* Category Grid Selector (Fast Touch Targets) */}
-        <div>
-          <label className="mb-2.5 block text-sm font-medium text-slate-700">
-            {dict.expenseForm.categoryLabel} *
-          </label>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {filteredCategories.map((cat) => {
-              const isSelected = cat.id === categoryId;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setCategoryId(cat.id)}
-                  className={`flex min-h-[48px] items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-sm transition-colors ${
-                    isSelected
-                      ? 'border-emerald-600 bg-emerald-50/60 font-semibold text-slate-900'
-                      : 'border-slate-200 bg-white font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-50'
-                  }`}
-                >
-                  <span
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
-                    style={{ backgroundColor: `${cat.color}18` }}
+        {isTransfer ? (
+          /* Transfer From / To Account Selectors */
+          <div className="space-y-4">
+            <div>
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <label className="text-sm font-medium text-slate-700">
+                  {dict.expenseForm.transferFromLabel} *
+                </label>
+                {paymentMethods.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={handleSwapTransferAccounts}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100"
                   >
-                    <CategoryIcon icon={cat.icon} color={cat.color} size={16} />
-                  </span>
-                  <span className="truncate">{resolveCategoryName(cat, language)}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+                    <ArrowLeftRight size={13} />
+                    <span>{dict.expenseForm.transferSwapButton}</span>
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {paymentMethods.map((pm) => {
+                  const isSelected = pm.id === paymentMethodId;
+                  return (
+                    <button
+                      key={pm.id}
+                      type="button"
+                      onClick={() => handleTransferFromSelect(pm.id)}
+                      className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 py-2 text-sm transition-colors whitespace-nowrap ${
+                        isSelected
+                          ? 'border-slate-900 bg-slate-900 font-semibold text-white'
+                          : 'border-slate-200 bg-white font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      {isSelected && <Check size={15} />}
+                      <span>{resolvePaymentMethodName(pm, language)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
-        {/* Payment Method Selector */}
-        <div>
-          <label className="mb-2.5 block text-sm font-medium text-slate-700">
-            {dict.expenseForm.paymentMethodLabel} *
-          </label>
-          <div className="flex flex-wrap gap-2">
-            {paymentMethods.map((pm) => {
-              const isSelected = pm.id === paymentMethodId;
-              return (
-                <button
-                  key={pm.id}
-                  type="button"
-                  onClick={() => setPaymentMethodId(pm.id)}
-                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 py-2 text-sm transition-colors whitespace-nowrap ${
-                    isSelected
-                      ? 'border-slate-900 bg-slate-900 font-semibold text-white'
-                      : 'border-slate-200 bg-white font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-50'
-                  }`}
-                >
-                  {isSelected && <Check size={15} />}
-                  <span>{resolvePaymentMethodName(pm, language)}</span>
-                </button>
-              );
-            })}
+            <div>
+              <label className="mb-2.5 block text-sm font-medium text-slate-700">
+                {dict.expenseForm.transferToLabel} *
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {paymentMethods.map((pm) => {
+                  const isSelected = pm.id === toPaymentMethodId;
+                  const isSameAsFrom = pm.id === paymentMethodId;
+                  return (
+                    <button
+                      key={pm.id}
+                      type="button"
+                      disabled={isSameAsFrom}
+                      onClick={() => handleTransferToSelect(pm.id)}
+                      className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 py-2 text-sm transition-colors whitespace-nowrap ${
+                        isSameAsFrom
+                          ? 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300'
+                          : isSelected
+                            ? 'border-sky-600 bg-sky-600 font-semibold text-white'
+                            : 'border-slate-200 bg-white font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      {isSelected && <Check size={15} />}
+                      <span>{resolvePaymentMethodName(pm, language)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
-        </div>
+        ) : (
+          <>
+            {/* Category Grid Selector (Fast Touch Targets) */}
+            <div>
+              <label className="mb-2.5 block text-sm font-medium text-slate-700">
+                {dict.expenseForm.categoryLabel} *
+              </label>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {filteredCategories.map((cat) => {
+                  const isSelected = cat.id === categoryId;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setCategoryId(cat.id)}
+                      className={`flex min-h-[48px] items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-sm transition-colors ${
+                        isSelected
+                          ? 'border-emerald-600 bg-emerald-50/60 font-semibold text-slate-900'
+                          : 'border-slate-200 bg-white font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                        style={{ backgroundColor: `${cat.color}18` }}
+                      >
+                        <CategoryIcon icon={cat.icon} color={cat.color} size={16} />
+                      </span>
+                      <span className="truncate">{resolveCategoryName(cat, language)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Payment Method Selector */}
+            <div>
+              <label className="mb-2.5 block text-sm font-medium text-slate-700">
+                {dict.expenseForm.paymentMethodLabel} *
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {paymentMethods.map((pm) => {
+                  const isSelected = pm.id === paymentMethodId;
+                  return (
+                    <button
+                      key={pm.id}
+                      type="button"
+                      onClick={() => setPaymentMethodId(pm.id)}
+                      className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 py-2 text-sm transition-colors whitespace-nowrap ${
+                        isSelected
+                          ? 'border-slate-900 bg-slate-900 font-semibold text-white'
+                          : 'border-slate-200 bg-white font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      {isSelected && <Check size={15} />}
+                      <span>{resolvePaymentMethodName(pm, language)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
 
         {/* Optional Description */}
         <div>
@@ -455,9 +653,11 @@ export function AddExpensePage({
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder={
-              isIncome
-                ? dict.expenseForm.incomeDescriptionPlaceholder
-                : dict.expenseForm.descriptionPlaceholder
+              isTransfer
+                ? dict.expenseForm.transferDescriptionPlaceholder
+                : isIncome
+                  ? dict.expenseForm.incomeDescriptionPlaceholder
+                  : dict.expenseForm.descriptionPlaceholder
             }
             className="min-h-[48px] w-full rounded-xl border border-slate-200 bg-slate-50/50 px-4 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white"
           />
@@ -468,15 +668,21 @@ export function AddExpensePage({
           <button
             type="submit"
             disabled={cannotSave || isSubmitting}
-            className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-base font-semibold text-white transition-colors hover:bg-emerald-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-slate-300"
+            className={`flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl px-6 py-3 text-base font-semibold text-white transition-colors active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-slate-300 ${
+              isTransfer
+                ? 'bg-sky-600 hover:bg-sky-700'
+                : 'bg-emerald-600 hover:bg-emerald-700'
+            }`}
           >
             <Check size={18} />
             <span>
               {isSubmitting
                 ? dict.common.saving
-                : isIncome
-                  ? dict.expenseForm.saveIncomeButton
-                  : dict.expenseForm.saveButton}
+                : isTransfer
+                  ? dict.expenseForm.saveTransferButton
+                  : isIncome
+                    ? dict.expenseForm.saveIncomeButton
+                    : dict.expenseForm.saveButton}
             </span>
           </button>
         </div>

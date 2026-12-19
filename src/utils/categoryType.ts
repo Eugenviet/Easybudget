@@ -43,6 +43,7 @@ export function isCategoryForTransactionType(
   category: Pick<Category, 'id' | 'nameRu' | 'nameVi' | 'nameEn'>,
   transactionType: TransactionType
 ): boolean {
+  if (transactionType === 'transfer') return false;
   return transactionType === 'income'
     ? isIncomeCategory(category)
     : !isIncomeCategory(category);

@@ -26,6 +26,8 @@ export default function App() {
     primaryCurrency,
     activeSection,
     setActiveSection,
+    addInitialType,
+    setAddInitialType,
     toasts,
     pushToast,
     dismissToast,
@@ -161,8 +163,15 @@ export default function App() {
         categoryId: '',
         paymentMethodId: '',
       }));
+    } else if (section === 'add') {
+      setAddInitialType('expense');
     }
     setActiveSection(section);
+  };
+
+  const handleOpenAddTransaction = (type: Parameters<typeof setAddInitialType>[0]) => {
+    setAddInitialType(type);
+    setActiveSection('add');
   };
 
   // 4. Authenticated & household loaded -> render full EasyBudget workspace
@@ -215,6 +224,7 @@ export default function App() {
 
         {activeSection === 'add' && (
           <AddExpensePage
+            initialType={addInitialType}
             categories={activeCategories}
             paymentMethods={activePaymentMethods}
             primaryCurrency={primaryCurrency}
@@ -236,7 +246,7 @@ export default function App() {
             language={language}
             dict={dict}
             onFiltersChange={setHistoryFilters}
-            onAddTransaction={() => handleNavigate('add')}
+            onAddTransaction={handleOpenAddTransaction}
             onEditTransaction={setEditingTransaction}
             onDeleteTransaction={deleteExpense}
           />

@@ -30,6 +30,7 @@ export interface CreateExpenseInput {
   transactionDate: string;
   categoryId: string;
   paymentMethodId: string;
+  toPaymentMethodId?: string;
   description?: string;
   familyMemberId?: string;
 }
@@ -82,14 +83,16 @@ export class BudgetService {
     this.assertHouseholdAccess(state, householdId);
 
     const now = new Date().toISOString();
+    const txType = input.type ?? 'expense';
     const tx: Transaction = {
       id: generateId('tx'),
       householdId,
-      type: input.type ?? 'expense',
+      type: txType,
       amount: input.amount,
       currency: state.settings.primaryCurrency,
-      categoryId: input.categoryId,
+      categoryId: txType === 'transfer' ? '' : input.categoryId,
       paymentMethodId: input.paymentMethodId,
+      toPaymentMethodId: txType === 'transfer' ? input.toPaymentMethodId : undefined,
       familyMemberId: input.familyMemberId || state.settings.defaultFamilyMemberId,
       transactionDate: input.transactionDate,
       description: (input.description ?? '').trim(),
@@ -112,13 +115,16 @@ export class BudgetService {
       if (tx.id !== input.id || tx.householdId !== state.household.id) {
         return tx;
       }
+      const nextType = input.type ?? tx.type;
       return {
         ...tx,
-        type: input.type ?? tx.type,
+        type: nextType,
         amount: input.amount,
         transactionDate: input.transactionDate,
-        categoryId: input.categoryId,
+        categoryId: nextType === 'transfer' ? '' : input.categoryId,
         paymentMethodId: input.paymentMethodId,
+        toPaymentMethodId:
+          nextType === 'transfer' ? (input.toPaymentMethodId ?? tx.toPaymentMethodId) : undefined,
         familyMemberId: input.familyMemberId ?? tx.familyMemberId,
         description: (input.description ?? '').trim(),
         isDemo: false,
@@ -356,13 +362,19 @@ export class CloudOperationError extends Error {
   readonly code?: string;
   readonly isRlsError: boolean;
   readonly isPlanLimitError: boolean;
+  readonly isTransferMigrationError: boolean;
 
   constructor(operation: string, cause: unknown, sourceFile = 'src/services/supabaseRepository.ts') {
     const pg = (cause ?? {}) as { code?: string; message?: string };
     const message = cause instanceof Error ? cause.message : pg.message || 'Unknown database error';
     const isPlanLimitError = /FREE_MONTHLY_LIMIT_REACHED/i.test(message);
+    const isTransferMigrationError =
+      /to_payment_method_id|transactions_type_check|null value in column "category_id"/i.test(
+        message
+      );
     const isRlsError =
       !isPlanLimitError &&
+      !isTransferMigrationError &&
       (pg.code === '42501' ||
         /row-level security|permission denied|violates row-level security/i.test(message));
 
@@ -373,6 +385,7 @@ export class CloudOperationError extends Error {
     this.code = pg.code;
     this.isRlsError = isRlsError;
     this.isPlanLimitError = isPlanLimitError;
+    this.isTransferMigrationError = isTransferMigrationError;
   }
 }
 
@@ -393,14 +406,16 @@ export class CloudBudgetService {
     this.assertHouseholdAccess(state, householdId);
 
     const now = new Date().toISOString();
+    const txType = input.type ?? 'expense';
     const tx: Transaction = {
       id: generateCloudTextId('tx'),
       householdId,
-      type: input.type ?? 'expense',
+      type: txType,
       amount: input.amount,
       currency: state.settings.primaryCurrency,
-      categoryId: input.categoryId,
+      categoryId: txType === 'transfer' ? '' : input.categoryId,
       paymentMethodId: input.paymentMethodId,
+      toPaymentMethodId: txType === 'transfer' ? input.toPaymentMethodId : undefined,
       familyMemberId: input.familyMemberId || state.settings.defaultFamilyMemberId,
       transactionDate: input.transactionDate,
       description: (input.description ?? '').trim(),
@@ -432,14 +447,23 @@ export class CloudBudgetService {
       throw new Error('Transaction not found in active household');
     }
 
+    const nextType = input.type ?? target.type;
+    const toPaymentMethodPatch =
+      nextType === 'transfer'
+        ? (input.toPaymentMethodId ?? target.toPaymentMethodId ?? null)
+        : target.type === 'transfer'
+          ? null
+          : undefined;
+
     const updatedAt = new Date().toISOString();
     try {
       const saved = await supabaseRepository.updateTransaction(householdId, input.id, {
-        type: input.type ?? target.type,
+        type: nextType,
         amount: input.amount,
         transactionDate: input.transactionDate,
-        categoryId: input.categoryId,
+        categoryId: nextType === 'transfer' ? null : input.categoryId,
         paymentMethodId: input.paymentMethodId,
+        toPaymentMethodId: toPaymentMethodPatch,
         familyMemberId: input.familyMemberId ?? target.familyMemberId ?? null,
         description: (input.description ?? '').trim(),
         updatedAt,

@@ -440,8 +440,9 @@ export class SupabaseBudgetRepository {
       type: Transaction['type'];
       amount: number;
       transactionDate: string;
-      categoryId: string;
+      categoryId: string | null;
       paymentMethodId: string;
+      toPaymentMethodId: string | null;
       familyMemberId: string | null;
       description: string;
       updatedAt: string;
@@ -456,6 +457,9 @@ export class SupabaseBudgetRepository {
     if (patch.transactionDate !== undefined) dbPatch.transaction_date = patch.transactionDate;
     if (patch.categoryId !== undefined) dbPatch.category_id = patch.categoryId;
     if (patch.paymentMethodId !== undefined) dbPatch.payment_method_id = patch.paymentMethodId;
+    if (patch.toPaymentMethodId !== undefined) {
+      dbPatch.to_payment_method_id = patch.toPaymentMethodId;
+    }
     if (patch.familyMemberId !== undefined) dbPatch.family_member_id = patch.familyMemberId;
     if (patch.description !== undefined) dbPatch.description = patch.description;
 

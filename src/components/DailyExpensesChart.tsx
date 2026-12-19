@@ -1,19 +1,21 @@
 import { useEffect, useState } from 'react';
 import type { TranslationDictionary } from '../i18n/types';
-import type { Currency, Language, TransactionType } from '../types/budget';
+import type { Currency, Language } from '../types/budget';
 import type { DailyChartPoint } from '../utils/analytics';
 import { formatDisplayDate, formatShortDayLabel } from '../utils/dates';
 import { formatCompactMoney, formatMoney } from '../utils/money';
 
+type CashflowChartMode = 'expense' | 'income';
+
 interface DailyExpensesChartProps {
   expenseSeries: DailyChartPoint[];
   incomeSeries: DailyChartPoint[];
-  mode: TransactionType;
-  onModeChange: (mode: TransactionType) => void;
+  mode: CashflowChartMode;
+  onModeChange: (mode: CashflowChartMode) => void;
   currency: Currency;
   language: Language;
   dict: TranslationDictionary;
-  onSelectDate?: (date: string, mode: TransactionType) => void;
+  onSelectDate?: (date: string, mode: CashflowChartMode) => void;
 }
 
 export function DailyExpensesChart({
